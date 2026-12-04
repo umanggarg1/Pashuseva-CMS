@@ -14,6 +14,13 @@ import { auditLogRepository } from '../repositories/auditLog.repository';
 import { HttpError, NotFoundError } from '../utils/httpError';
 import { customerDataWhere, hasCustomerDataAccess } from '../utils/dataScope';
 import { hasPermission } from '../utils/permissions';
+import {
+  CUSTOMER_ADDRESS_LABELS,
+  diffFields,
+  diffPhones,
+  lockCustomerAndOrders,
+  syncOrdersWithCustomer,
+} from '../utils/orderContact';
 import { computeDeletionExpiry, TRASH_RETENTION_DAYS } from '../utils/trash';
 import type { Role, DataScope } from '../generated/prisma/enums';
 import type {
@@ -28,75 +35,6 @@ type ActingUser = {
   permissions?: string[];
   customerDataScope?: DataScope | null;
 };
-
-// Bug fix: update()'s activity log used to log "Phone numbers updated"/"Address
-// updated" whenever those fields were merely *present* in the request body, not
-// when they actually differed from what's already stored — EditCustomerDialog
-// always submits the full form (phones/address pre-filled from the existing
-// customer), so saving with zero real edits still logged both as changed every
-// time. These do a real value comparison instead, the same way name/email
-// already do just above.
-type PhoneValue = { phone: string; label?: string | null; isPrimary: boolean; isWhatsapp?: boolean };
-type AddressValue = {
-  line1: string;
-  line2?: string | null;
-  city: string;
-  district?: string | null;
-  state: string;
-  pincode: string;
-  landmark?: string | null;
-  country?: string | null;
-};
-
-function normalizePhone(p: PhoneValue) {
-  return { phone: p.phone, label: p.label || null, isPrimary: p.isPrimary, isWhatsapp: Boolean(p.isWhatsapp) };
-}
-
-function phonesEqual(a: PhoneValue[], b: PhoneValue[]): boolean {
-  if (a.length !== b.length) return false;
-  const sort = (list: PhoneValue[]) =>
-    list.map(normalizePhone).sort((x, y) => x.phone.localeCompare(y.phone));
-  return JSON.stringify(sort(a)) === JSON.stringify(sort(b));
-}
-
-function normalizeAddress(a: AddressValue) {
-  return {
-    line1: a.line1,
-    line2: a.line2 || null,
-    city: a.city,
-    district: a.district || null,
-    state: a.state,
-    pincode: a.pincode,
-    landmark: a.landmark || null,
-    country: a.country || 'India',
-  };
-}
-
-function addressEqual(a: AddressValue, b: AddressValue): boolean {
-  return JSON.stringify(normalizeAddress(a)) === JSON.stringify(normalizeAddress(b));
-}
-
-// Human-readable summaries for the Activity panel's "(from -> to)" — phones/
-// address are arrays/objects, not scalars, so there's no single old/new string
-// the way name/email have one already; these condense each into one line.
-function formatPhonesForActivity(phones: PhoneValue[]): string {
-  return phones
-    .slice()
-    .sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary))
-    .map((p) => {
-      const tags = [p.isPrimary ? 'primary' : null, p.isWhatsapp ? 'WhatsApp' : null].filter(Boolean);
-      return `${p.phone}${tags.length ? ` (${tags.join(', ')})` : ''}`;
-    })
-    .join(', ');
-}
-
-function formatAddressForActivity(a: AddressValue): string {
-  // Every field addressEqual compares must appear here too, or a real change
-  // (e.g. landmark-only) can render as an identical-looking "from -> to".
-  return [a.line1, a.line2, a.city, a.district, a.state, a.pincode, a.landmark, a.country]
-    .filter(Boolean)
-    .join(', ');
-}
 
 // Phase 18: a Manager may assign a customer to any Employee who reports to them —
 // "reports to" now means EmployeeManager membership, not a single managerId
@@ -346,93 +284,105 @@ export const customerService = {
     return customer;
   },
 
+  // Phase 33: one transaction for the customer, their undispatched orders and the
+  // history of both. Everything is read under lock, so the old values are the real ones.
   async update(id: number, input: UpdateCustomerInput, actingUser: ActingUser) {
-    const existing = await customerRepository.findById(id);
-    if (!existing) throw new NotFoundError('Customer not found');
-
-    // Each entry carries the human-readable from/to shown in the Activity panel —
-    // see formatPhonesForActivity/formatAddressForActivity above.
-    const changes: { activity: string; from: string; to: string }[] = [];
-    if (input.name && input.name !== existing.name) {
-      changes.push({ activity: 'Name updated', from: existing.name, to: input.name });
-    }
-    if (input.email !== undefined && input.email !== existing.email) {
-      changes.push({
-        activity: 'Email updated',
-        from: existing.email ?? '(none)',
-        to: input.email ?? '(none)',
-      });
-    }
-    if (input.phones && !phonesEqual(input.phones, existing.phones)) {
-      changes.push({
-        activity: 'Phone numbers updated',
-        from: formatPhonesForActivity(existing.phones),
-        to: formatPhonesForActivity(input.phones),
-      });
-    }
-    if (input.address) {
-      const existingAddress = existing.addresses[0];
-      if (!existingAddress || !addressEqual(input.address, existingAddress)) {
-        changes.push({
-          activity: 'Address updated',
-          from: existingAddress ? formatAddressForActivity(existingAddress) : '(none)',
-          to: formatAddressForActivity(input.address),
-        });
-      }
-    }
-
-    // Phase 32 C1: consent and language changes — recorded with the previous and
-    // new value; the Activity entry itself carries the employee and the timestamp.
-    const consentChanged = input.whatsappConsent !== undefined && input.whatsappConsent !== existing.whatsappConsent;
-    if (consentChanged) {
-      changes.push({
-        activity: CONSENT_CHANGED_ACTIVITY,
-        from: consentLabel(existing.whatsappConsent),
-        to: consentLabel(input.whatsappConsent),
-      });
-    }
-    if (input.preferredLanguage !== undefined && input.preferredLanguage !== existing.preferredLanguage) {
-      changes.push({
-        activity: LANGUAGE_CHANGED_ACTIVITY,
-        from: languageLabel(existing.preferredLanguage),
-        to: languageLabel(input.preferredLanguage),
-      });
-    }
-
-    // Pass the phones/addresses already fetched above straight through, rather
-    // than having the repository re-query for the same rows inside its own
-    // transaction — cuts two redundant DB round trips off every save.
-    let customer;
     try {
-      customer = await customerRepository.update(
-        id,
-        {
-          ...input,
-          // Consent is only (re)stamped when it actually changes.
-          whatsappConsent: undefined,
-          ...(consentChanged ? staffConsentFields(input.whatsappConsent!, actingUser.id) : {}),
+      return await prisma.$transaction(
+        async (tx) => {
+          await lockCustomerAndOrders(tx, id);
+          const existing = await tx.customer.findFirst({
+            where: { id, deletedAt: null },
+            include: { phones: true, addresses: true },
+          });
+          if (!existing) throw new NotFoundError('Customer not found');
+
+          // Only real changes, one entry per changed field, each with its own from/to:
+          // the edit form always submits every field, changed or not.
+          const changes: { activity: string; from: string; to: string }[] = [];
+          if (input.name && input.name !== existing.name) {
+            changes.push({ activity: 'Name updated', from: existing.name, to: input.name });
+          }
+          if (input.email !== undefined && input.email !== existing.email) {
+            changes.push({
+              activity: 'Email updated',
+              from: existing.email ?? '(none)',
+              to: input.email ?? '(none)',
+            });
+          }
+          const phoneChange = input.phones && diffPhones(existing.phones, input.phones, { whatsapp: true });
+          if (phoneChange) changes.push({ activity: 'Phone numbers updated', ...phoneChange });
+          const addressChanges = input.address
+            ? diffFields(CUSTOMER_ADDRESS_LABELS, existing.addresses[0], {
+                ...input.address,
+                country: input.address.country || 'India',
+              })
+            : [];
+          changes.push(...addressChanges.map((c) => ({ activity: 'Address updated', ...c })));
+
+          // Phase 32 C1: consent and language changes — recorded with the previous and
+          // new value; the Activity entry itself carries the employee and the timestamp.
+          const consentChanged =
+            input.whatsappConsent !== undefined && input.whatsappConsent !== existing.whatsappConsent;
+          if (consentChanged) {
+            changes.push({
+              activity: CONSENT_CHANGED_ACTIVITY,
+              from: consentLabel(existing.whatsappConsent),
+              to: consentLabel(input.whatsappConsent),
+            });
+          }
+          if (input.preferredLanguage !== undefined && input.preferredLanguage !== existing.preferredLanguage) {
+            changes.push({
+              activity: LANGUAGE_CHANGED_ACTIVITY,
+              from: languageLabel(existing.preferredLanguage),
+              to: languageLabel(input.preferredLanguage),
+            });
+          }
+
+          const customer = await customerRepository.update(
+            tx,
+            id,
+            {
+              ...input,
+              // Consent is only (re)stamped when it actually changes.
+              whatsappConsent: undefined,
+              ...(consentChanged ? staffConsentFields(input.whatsappConsent!, actingUser.id) : {}),
+            },
+            existing.phones,
+            existing.addresses
+          );
+          for (const c of changes) {
+            await customerRepository.recordActivity(
+              id,
+              c.activity,
+              actingUser.id,
+              {
+                from: c.from,
+                to: c.to,
+                ...(c.activity === CONSENT_CHANGED_ACTIVITY ? { source: 'STAFF' } : {}),
+              },
+              tx
+            );
+          }
+          const updatedOrders = await syncOrdersWithCustomer(
+            tx,
+            id,
+            existing,
+            customer,
+            addressChanges.length > 0,
+            actingUser.id
+          );
+          return { ...customer, updatedOrders };
         },
-        existing.phones,
-        existing.addresses
+        { timeout: 15000 }
       );
     } catch (err) {
-      // Two people flagging different WhatsApp numbers for the same customer at the
-      // same moment: the database's one-WhatsApp-number rule rejects the second save.
+      // The database's one-WhatsApp-number-per-customer rule rejected the save.
       if ((err as { code?: string })?.code === 'P2002') {
         throw new HttpError(409, 'This customer was changed by someone else at the same time. Reload and try again.');
       }
       throw err;
     }
-    await Promise.all(
-      changes.map((c) =>
-        customerRepository.recordActivity(id, c.activity, actingUser.id, {
-          from: c.from,
-          to: c.to,
-          ...(c.activity === CONSENT_CHANGED_ACTIVITY ? { source: 'STAFF' } : {}),
-        })
-      )
-    );
-    return customer;
   },
 
   // Phase 19: manual status control is gone — Customer.status is fully derived from

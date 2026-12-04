@@ -1,5 +1,6 @@
 import prisma, { PrismaClientOrTx } from '../lib/prisma';
 import { scrubCustomerMessagingData } from '../services/messaging/purge';
+import { scrubOrderContacts } from '../utils/orderContact';
 import { Prisma } from '../generated/prisma/client';
 import type { CustomerStatus } from '../generated/prisma/enums';
 
@@ -230,8 +231,9 @@ export const customerRepository = {
   // customerService.getDistinctDistricts, once, in one place, rather than trying
   // to get Postgres's case-sensitive DISTINCT to do it.
   getAllDistricts() {
-    return prisma.customerAddress.findMany({
-      where: { district: { not: null } },
+    // Phase 33: the orders' own saved addresses, the same ones the export filters on.
+    return prisma.orderAddress.findMany({
+      where: { district: { not: null }, order: { deletedAt: null } },
       select: { district: true },
     });
   },
@@ -303,13 +305,11 @@ export const customerRepository = {
     });
   },
 
-  // existingPhones/existingAddresses: the caller (customerService.update) already
-  // fetched the customer — including phones/addresses — to compute its own
-  // activity-log diff, so it's passed straight through here instead of this
-  // method re-querying for the same rows inside the transaction. Optional only
-  // because a couple of other, narrower callers don't have them handy and don't
-  // touch phones/address anyway (data.phones/data.address absent => unused).
-  update(
+  // Runs inside the caller's transaction. existingPhones/existingAddresses are the rows
+  // the caller already read (under lock) to compute its history, passed through so they
+  // aren't queried twice.
+  async update(
+    tx: Prisma.TransactionClient,
     id: number,
     data: {
       name?: string;
@@ -318,33 +318,31 @@ export const customerRepository = {
       phones?: PhoneInput[];
       address?: AddressInput;
     } & WhatsappFields,
-    existingPhones: ExistingPhoneRow[] = [],
-    existingAddresses: ExistingAddressRow[] = []
+    existingPhones: ExistingPhoneRow[],
+    existingAddresses: ExistingAddressRow[]
   ) {
-    return prisma.$transaction(async (tx) => {
-      if (data.phones) {
-        await syncPhones(tx, id, data.phones, existingPhones);
-      }
+    if (data.phones) {
+      await syncPhones(tx, id, data.phones, existingPhones);
+    }
 
-      if (data.address) {
-        await syncAddress(tx, id, data.address, existingAddresses);
-      }
+    if (data.address) {
+      await syncAddress(tx, id, data.address, existingAddresses);
+    }
 
-      return tx.customer.update({
-        where: { id },
-        data: {
-          name: data.name,
-          email: data.email,
-          notes: data.notes,
-          // Phase 32 C1 (undefined = unchanged)
-          preferredLanguage: data.preferredLanguage,
-          whatsappConsent: data.whatsappConsent,
-          whatsappConsentAt: data.whatsappConsentAt,
-          whatsappConsentById: data.whatsappConsentById,
-          whatsappConsentSource: data.whatsappConsentSource,
-        },
-        include: { phones: true, addresses: true },
-      });
+    return tx.customer.update({
+      where: { id },
+      data: {
+        name: data.name,
+        email: data.email,
+        notes: data.notes,
+        // Phase 32 C1 (undefined = unchanged)
+        preferredLanguage: data.preferredLanguage,
+        whatsappConsent: data.whatsappConsent,
+        whatsappConsentAt: data.whatsappConsentAt,
+        whatsappConsentById: data.whatsappConsentById,
+        whatsappConsentSource: data.whatsappConsentSource,
+      },
+      include: { phones: true, addresses: true },
     });
   },
 
@@ -511,6 +509,7 @@ export const customerRepository = {
       // Phase 32 A6: the WhatsApp records' copies of this customer's data go too, in
       // this same transaction (see services/messaging/purge.ts).
       await scrubCustomerMessagingData(tx, id);
+      await scrubOrderContacts(tx, id);
       await tx.customerPhone.deleteMany({ where: { customerId: id } });
       await tx.customerAddress.deleteMany({ where: { customerId: id } });
       return tx.customer.update({

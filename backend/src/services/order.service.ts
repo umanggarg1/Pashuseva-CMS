@@ -10,6 +10,7 @@ import { HttpError, NotFoundError } from '../utils/httpError';
 import { hasPermission } from '../utils/permissions';
 import { orderDataWhere, hasCustomerDataAccess, hasOrderDataAccess } from '../utils/dataScope';
 import { computeDeletionExpiry, TRASH_RETENTION_DAYS } from '../utils/trash';
+import { diffFields, lockCustomer, ORDER_ADDRESS_LABELS, ORDER_CONTACT_ACTIVITY } from '../utils/orderContact';
 import { recalculateCustomerState } from '../utils/customerAutomation';
 import { DEFAULT_DISPATCH_LOCATION, INDIA_POST_ARTICLE_NUMBER_REGEX } from '../constants/delivery';
 import type { Role, OrderStatus, DeliveryStatus, PaymentStatus, DataScope } from '../generated/prisma/enums';
@@ -272,6 +273,7 @@ function buildOrderWhere(actingUser: ActingUser, query: OrderListQuery): Prisma.
       OR: [
         { orderNumber: { contains: query.search, mode: 'insensitive' as const } },
         { customer: { name: { contains: query.search, mode: 'insensitive' as const } } },
+        { contactName: { contains: query.search, mode: 'insensitive' as const } },
         { customer: { phones: { some: { phone: { contains: query.search } } } } },
         {
           items: { some: { productSKU: { contains: query.search, mode: 'insensitive' as const } } },
@@ -341,9 +343,8 @@ function buildOrderExportWhere(
 
   if (filters.district && filters.district.toLowerCase() !== 'all') {
     exportFilters.push({
-      customer: {
-        addresses: { some: { district: { equals: filters.district, mode: 'insensitive' } } },
-      },
+      // Phase 33: where the parcel goes (as on the label), not where the customer lives now.
+      address: { district: { equals: filters.district, mode: 'insensitive' } },
     });
   }
 
@@ -378,7 +379,7 @@ async function getExportRows(
     orderDate: order.orderDate,
     customerName: order.customer.name,
     phones: order.customer.phones.map((p) => p.phone),
-    pincode: order.customer.addresses[0]?.pincode?.trim() || '—',
+    pincode: order.address?.pincode.trim() || '—',
     articleNumber: order.articleNumber ?? '—',
     items: order.items.map((i) => ({ name: i.productName, quantity: i.quantity })),
     total: order.total,
@@ -600,6 +601,13 @@ export const orderService = {
       assertDiscountWithinSubtotal(input.discount, subtotal);
       const total = subtotal - input.discount + input.deliveryCharge;
 
+      // Phase 33: re-read under lock, so an address edit saved while this order was being
+      // created can't leave it with the old one. (After the product stock updates: the
+      // same locking order as cancelling an order.)
+      if (!input.newCustomer) {
+        await lockCustomer(tx, customerId);
+        addresses = await tx.customerAddress.findMany({ where: { customerId } });
+      }
       const primaryAddress = addresses[0];
       const address =
         input.address ??
@@ -883,7 +891,12 @@ export const orderService = {
           newValue: String(input.deliveryCharge),
         });
       }
-      if (input.address) activities.push({ action: 'Delivery address updated' });
+      if (input.address) {
+        const newAddress = { ...input.address, country: input.address.country || 'India' };
+        for (const c of diffFields(ORDER_ADDRESS_LABELS, existing.address, newAddress)) {
+          activities.push({ action: ORDER_CONTACT_ACTIVITY.address, oldValue: c.from, newValue: c.to });
+        }
+      }
       if (input.notes !== undefined && input.notes !== existing.notes) {
         activities.push({ action: 'Notes updated' });
       }

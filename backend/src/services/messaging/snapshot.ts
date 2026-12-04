@@ -36,6 +36,8 @@ export async function loadOrderMessageSnapshot(
       total: true,
       paymentStatus: true,
       articleNumber: true,
+      // Phase 33: the name this order keeps after a later customer edit.
+      contactName: true,
       customer: { select: { name: true } },
       items: {
         select: { productName: true, quantity: true, unit: true, totalPrice: true },
@@ -52,7 +54,7 @@ export async function loadOrderMessageSnapshot(
     lineTotal: i.totalPrice,
   }));
   const confirmation: ConfirmationSnapshot = {
-    customerName: order.customer.name,
+    customerName: order.contactName ?? order.customer.name,
     orderNumber: order.orderNumber,
     items,
   };

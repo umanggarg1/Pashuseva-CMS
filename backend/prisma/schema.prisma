@@ -565,6 +565,11 @@ model Order {
   // Null for every pre-Phase-32 order (Postgres allows many NULLs under UNIQUE).
   idempotencyKey           String?                 @unique
   idempotencyHash          String?
+  // Phase 33: the customer name/phones this order keeps once it is no longer
+  // "not dispatched" and the customer is edited. Null = same as the customer now.
+  // Written only by utils/orderContact.ts.
+  contactName              String?
+  contactPhones            Json?
   outboundMessages         OutboundMessage[]
 
   @@index([customerId])

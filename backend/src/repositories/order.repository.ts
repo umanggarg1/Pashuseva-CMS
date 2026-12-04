@@ -1,6 +1,7 @@
 import prisma, { PrismaClientOrTx } from '../lib/prisma';
 import { Prisma } from '../generated/prisma/client';
 import { activeOrderWhere } from '../utils/activeOrder';
+import { withOrderContact } from '../utils/orderContact';
 import type {
   OrderStatus,
   PaymentStatus,
@@ -61,7 +62,7 @@ export const orderRepository = {
       }),
       prisma.order.count({ where: whereActive }),
     ]);
-    return { data, total };
+    return { data: data.map(withOrderContact), total };
   },
 
   // Phase 21: Orders export (Excel/PDF). No pagination — the whole filtered set is
@@ -72,8 +73,8 @@ export const orderRepository = {
     return prisma.order.count({ where: { ...where, deletedAt: null } });
   },
 
-  findAllForExport(where: Prisma.OrderWhereInput) {
-    return prisma.order.findMany({
+  async findAllForExport(where: Prisma.OrderWhereInput) {
+    const orders = await prisma.order.findMany({
       where: { ...where, deletedAt: null },
       select: {
         orderNumber: true,
@@ -86,17 +87,20 @@ export const orderRepository = {
           select: {
             name: true,
             phones: { orderBy: { isPrimary: 'desc' } },
-            addresses: { select: { pincode: true }, take: 1 },
           },
         },
+        contactName: true,
+        contactPhones: true,
+        address: { select: { pincode: true } },
         items: { select: { productName: true, quantity: true } },
       },
       orderBy: { orderDate: 'desc' },
     });
+    return orders.map(withOrderContact);
   },
 
-  findById(id: number) {
-    return prisma.order.findFirst({
+  async findById(id: number) {
+    const order = await prisma.order.findFirst({
       where: { id, deletedAt: null },
       include: {
         items: {
@@ -132,12 +136,13 @@ export const orderRepository = {
         cancelledBy: { select: { id: true, name: true } },
       },
     });
+    return order && withOrderContact(order);
   },
 
   // Same shape as findById — the order-number URL (ORDER_DETAILS_UPGRADE_TODO.md §1)
   // resolves through this once, then everything else on the page uses the numeric id.
-  findByOrderNumber(orderNumber: string) {
-    return prisma.order.findFirst({
+  async findByOrderNumber(orderNumber: string) {
+    const order = await prisma.order.findFirst({
       where: { orderNumber, deletedAt: null },
       include: {
         items: {
@@ -173,6 +178,7 @@ export const orderRepository = {
         cancelledBy: { select: { id: true, name: true } },
       },
     });
+    return order && withOrderContact(order);
   },
 
   // Light select for checkOrderAccess — scopes by the order's customer's *live*
@@ -486,8 +492,8 @@ export const orderRepository = {
   },
 
   // Phase 27: everything the Admin-only Trash detail view shows for a trashed order.
-  findTrashedDetail(id: number) {
-    return prisma.order.findFirst({
+  async findTrashedDetail(id: number) {
+    const order = await prisma.order.findFirst({
       where: { id, deletedAt: { not: null }, purgedAt: null },
       include: {
         customer: {
@@ -511,6 +517,7 @@ export const orderRepository = {
         deletedBy: { select: { id: true, name: true } },
       },
     });
+    return order && withOrderContact(order);
   },
 
   findTrashed() {

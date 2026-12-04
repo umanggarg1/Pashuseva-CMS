@@ -185,7 +185,7 @@ export const dashboardService = {
           orderStatus: true,
           deliveryStatus: true,
           orderDate: true,
-          customer: { select: { name: true } },
+          contactName: true, customer: { select: { name: true } },
         },
       }),
       prisma.customer.findMany({
@@ -248,7 +248,7 @@ export const dashboardService = {
         orderStatus: o.orderStatus,
         deliveryStatus: o.deliveryStatus,
         orderDate: o.orderDate,
-        customerName: o.customer.name,
+        customerName: o.contactName ?? o.customer.name,
       })),
       recentCustomers: recentCustomers.map((c) => ({
         id: c.id,
@@ -310,7 +310,7 @@ export const dashboardService = {
 
     const orders = await prisma.order.findMany({
       where: { ...scope, ...salesEligibleFilter, orderDate: { gte: start, lte: end } },
-      select: { id: true, orderNumber: true, total: true, orderDate: true, customer: { select: { name: true } } },
+      select: { id: true, orderNumber: true, total: true, orderDate: true, contactName: true, customer: { select: { name: true } } },
       orderBy: { orderDate: 'desc' },
     });
 
@@ -336,7 +336,7 @@ export const dashboardService = {
       orders: orders.map((o) => ({
         id: o.id,
         orderNumber: o.orderNumber,
-        customerName: o.customer.name,
+        customerName: o.contactName ?? o.customer.name,
         total: o.total,
         orderDate: o.orderDate,
       })),
@@ -462,7 +462,7 @@ export const dashboardService = {
           method: true,
           referenceNumber: true,
           createdAt: true,
-          order: { select: { orderNumber: true, customer: { select: { name: true } } } },
+          order: { select: { orderNumber: true, contactName: true, customer: { select: { name: true } } } },
           createdBy: { select: { name: true } },
         },
         orderBy: { createdAt: 'desc' },
@@ -480,7 +480,7 @@ export const dashboardService = {
         referenceNumber: p.referenceNumber,
         createdAt: p.createdAt,
         orderNumber: p.order.orderNumber,
-        customerName: p.order.customer.name,
+        customerName: p.order.contactName ?? p.order.customer.name,
         createdByName: p.createdBy?.name ?? null,
       })),
     };

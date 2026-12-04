@@ -662,7 +662,7 @@ function EditCustomerDialog({ customer }: { customer: CustomerDetailData }) {
 
   const updateCustomer = useMutation({
     mutationFn: (values: EditValues) =>
-      apiFetch(`/customers/${customer.id}`, {
+      apiFetch<{ updatedOrders: number }>(`/customers/${customer.id}`, {
         method: 'PATCH',
         body: JSON.stringify({
           name: values.name,
@@ -683,10 +683,19 @@ function EditCustomerDialog({ customer }: { customer: CustomerDetailData }) {
           },
         }),
       }),
-    onSuccess: () => {
+    onSuccess: ({ updatedOrders }) => {
       queryClient.invalidateQueries({ queryKey: ['customer', String(customer.id)] });
       queryClient.invalidateQueries({ queryKey: ['customers'] });
-      toast.success('Customer updated');
+      queryClient.invalidateQueries({ queryKey: ['orders'] });
+      queryClient.invalidateQueries({ queryKey: ['order'] });
+      toast.success(
+        'Customer updated',
+        updatedOrders > 0
+          ? {
+              description: `Also updated ${updatedOrders} undispatched ${updatedOrders === 1 ? 'order' : 'orders'}. Reprint any parcel labels already printed.`,
+            }
+          : undefined
+      );
       setOpen(false);
     },
     onError: (err) =>
