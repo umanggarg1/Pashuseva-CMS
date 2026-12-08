@@ -29,6 +29,7 @@ export async function messagingStatus() {
   const templates = await prisma.messageTemplateStatus.findMany({ orderBy: [{ name: 'asc' }, { language: 'asc' }] });
   return {
     enabled: config.whatsapp.enabled,
+    sendDispatch: config.whatsapp.sendDispatch,
     provider: provider.provider.name,
     sendsRealMessages: provider.provider.sendsRealMessages,
     providerReason: provider.reason,

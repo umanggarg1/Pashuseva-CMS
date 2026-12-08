@@ -107,6 +107,8 @@ export interface MessagingStatus {
   enabled: boolean;
   provider: string;
   sendsRealMessages: boolean;
+  /** false = only order confirmations are sent (WHATSAPP_SEND_DISPATCH=false). */
+  sendDispatch: boolean;
   providerReason: string | null;
   paused: { at: string; reason: string | null; by: string | null } | null;
   rateLimitedUntil: string | null;

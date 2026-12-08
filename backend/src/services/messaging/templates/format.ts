@@ -23,6 +23,25 @@ export function formatQuantity(quantity: number, unit: string | null | undefined
 }
 
 /**
+ * The order's delivery address as ONE line (a template parameter can't contain line
+ * breaks), parts exactly as stored, in the parcel-label order:
+ * "addressLine, landmark, city, district, state - pincode". Empty parts are left out;
+ * a district equal to the city is not repeated. null when there's no address.
+ */
+export function formatDeliveryAddress(a: {
+  addressLine: string; landmark?: string | null; city: string; district?: string | null; state: string; pincode: string;
+} | null | undefined): string | null {
+  if (!a) return null;
+  const t = (x: string | null | undefined) => (x ?? '').trim();
+  const city = t(a.city);
+  const district = t(a.district);
+  const statePin = [t(a.state), t(a.pincode)].filter(Boolean).join(' - ');
+  const parts = [t(a.addressLine), t(a.landmark), city,
+    district && district.toLowerCase() !== city.toLowerCase() ? district : '', statePin].filter(Boolean);
+  return parts.length ? parts.join(', ') : null;
+}
+
+/**
  * Indian digit grouping (en-IN, same as the parcel label): 1,250 / 1,25,000.
  * Whole rupees without decimals; otherwise exactly 2 decimals (1,234.50).
  */

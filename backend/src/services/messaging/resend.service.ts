@@ -160,6 +160,7 @@ async function buildPreview(orderId: number, type: MessageTypeParam, opts: { ski
 
   let blockedReason: string | null = null;
   if (!config.whatsapp.enabled) blockedReason = 'WhatsApp sending is turned off';
+  else if (type === 'dispatched' && !config.whatsapp.sendDispatch) blockedReason = 'Dispatch WhatsApp messages are switched off';
   else if (!state?.goLiveAt || order.createdAt < state.goLiveAt) blockedReason = 'This order was created before WhatsApp go-live — no WhatsApp messages for it';
   else if (order.orderStatus === 'CANCELLED') blockedReason = 'The order is cancelled';
   else if (type === 'dispatched' && !DISPATCHED_STATES.includes(order.deliveryStatus)) blockedReason = 'The order has not been dispatched';

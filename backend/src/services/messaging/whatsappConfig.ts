@@ -22,6 +22,19 @@ const flag = z
     return z.NEVER;
   });
 
+// Same as `flag`, but ON when not set (owner, 2026-12-08: WHATSAPP_SEND_DISPATCH).
+const flagDefaultTrue = z
+  .string()
+  .optional()
+  .transform((v, ctx) => {
+    if (v === undefined || v.trim() === '') return true;
+    const s = v.trim().toLowerCase();
+    if (s === 'true') return true;
+    if (s === 'false') return false;
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'must be "true" or "false"' });
+    return z.NEVER;
+  });
+
 const optionalText = z
   .string()
   .optional()
@@ -50,6 +63,9 @@ export const whatsappEnvSchema = z
     WHATSAPP_WEBHOOK_VERIFY_TOKEN: optionalText,
     WHATSAPP_TEMPLATE_CONFIRMATION: templateName.default('ps_order_confirmation'),
     WHATSAPP_TEMPLATE_DISPATCHED: templateName.default('ps_order_dispatched'),
+    // Owner, 2026-12-08: "false" = confirmations only. Dispatch records are created as
+    // SKIPPED ("Dispatch messages are switched off") and queued ones are not sent.
+    WHATSAPP_SEND_DISPATCH: flagDefaultTrue,
   })
   .superRefine((env, ctx) => {
     if (env.WHATSAPP_ENABLED && env.WHATSAPP_PROVIDER === 'meta') {
@@ -81,6 +97,8 @@ export interface WhatsappConfig {
   appSecret?: string;
   webhookVerifyToken?: string;
   templates: { confirmation: string; dispatched: string };
+  /** false = only order confirmations are sent (WHATSAPP_SEND_DISPATCH=false). */
+  sendDispatch: boolean;
 }
 
 export type WhatsappConfigResult =
@@ -114,6 +132,7 @@ export function parseWhatsappEnv(env: Record<string, string | undefined>): Whats
         confirmation: e.WHATSAPP_TEMPLATE_CONFIRMATION,
         dispatched: e.WHATSAPP_TEMPLATE_DISPATCHED,
       },
+      sendDispatch: e.WHATSAPP_SEND_DISPATCH,
     },
   };
 }

@@ -30,6 +30,7 @@ import { recordMessageActivity } from './activity';
 
 export const SKIP_REASONS = {
   DISABLED: 'WhatsApp disabled',
+  DISPATCH_OFF: 'Dispatch messages are switched off',
   BEFORE_GO_LIVE: 'Order created before WhatsApp go-live',
   NO_CONSENT: 'No WhatsApp consent',
   NO_NUMBER: 'No valid WhatsApp number',
@@ -70,6 +71,7 @@ interface Decision {
 
 async function decide(
   tx: Prisma.TransactionClient,
+  type: MessageType,
   orderCreatedAt: Date,
   customerId: number
 ): Promise<Decision> {
@@ -83,6 +85,7 @@ async function decide(
   });
   const language: MessageLanguage = customer?.preferredLanguage ?? 'EN';
   if (!config.whatsapp.enabled) return { status: 'SKIPPED', skipReason: SKIP_REASONS.DISABLED, language };
+  if (type === 'ORDER_DISPATCHED' && !config.whatsapp.sendDispatch) return { status: 'SKIPPED', skipReason: SKIP_REASONS.DISPATCH_OFF, language };
 
   const state = await tx.messagingState.findUnique({ where: { id: 1 }, select: { goLiveAt: true } });
   if (!state?.goLiveAt || orderCreatedAt < state.goLiveAt) {
@@ -111,7 +114,7 @@ async function writeRecord(
 
   const snap = await loadOrderMessageSnapshot(tx, orderId);
   if (!snap) throw new Error(`order ${orderId} not found while creating its WhatsApp record`);
-  const d = await decide(tx, snap.orderCreatedAt, snap.customerId);
+  const d = await decide(tx, type, snap.orderCreatedAt, snap.customerId);
 
   let templateName: string | null = null;
   let params: string[] | null = null;

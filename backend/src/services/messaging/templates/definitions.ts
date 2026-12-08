@@ -19,10 +19,16 @@ import type { Lang } from './i18n';
 // footer ≤ 60; template names lowercase letters/digits/underscores; a body can't start
 // or end with a variable (error 2388299); "too many variables for the length" (2388293)
 // is checked by Meta at review — see templateProblems.
+//
+// Owner GO 2026-12-02: the full delivery address (one line) in BOTH messages; the
+// dispatch message shows the discount / delivery charge inside the Total amount value,
+// only when not zero (owner, 2026-12-04: layout, bold headings, India Post link);
+// the confirmation asks the customer to CALL for corrections within 2 hours (after
+// 8 PM: next morning 9–11 AM) — fixed text, no variable (owner 2026-12-02).
 
 export type TemplateKey = 'confirmation' | 'dispatched';
 /** Named slots, filled by the builders; their {{n}} numbers depend on the size. */
-export type Slot = 'NAME' | 'ORDER' | 'ITEMS' | 'TOTAL' | 'METHOD' | 'STATUS' | 'AMOUNT' | 'TRACKING';
+export type Slot = 'NAME' | 'ORDER' | 'ITEMS' | 'ADDRESS' | 'TOTAL' | 'METHOD' | 'STATUS' | 'AMOUNT' | 'TRACKING';
 
 export const MAX_PRODUCT_LINES = 5;
 export const TEMPLATE_SIZES = [1, 2, 3, 4, 5] as const;
@@ -57,6 +63,10 @@ Your order {{ORDER}} has been successfully received.
 Your ordered products:
 {{ITEMS}}
 
+Delivery address: {{ADDRESS}}
+
+If anything in your order or address needs a change or correction, please call us within 2 hours. If you receive this message after 8 PM, please call us the next morning between 9 and 11 AM.
+
 We are processing your order and will notify you once it is dispatched.
 
 Thank you for choosing PashuSeva! ❤️`,
@@ -73,6 +83,10 @@ Thank you for choosing PashuSeva! ❤️`,
 आपके ऑर्डर में शामिल सामान:
 {{ITEMS}}
 
+डिलीवरी का पता: {{ADDRESS}}
+
+अगर ऑर्डर या पते में कोई बदलाव या सुधार करना हो, तो कृपया 2 घंटे के अंदर हमें कॉल करें। अगर यह मैसेज आपको रात 8 बजे के बाद मिला है, तो अगली सुबह 9 से 11 बजे के बीच कॉल करें।
+
 हम आपका ऑर्डर तैयार कर रहे हैं। ऑर्डर भेजे जाने पर आपको सूचना दे दी जाएगी।
 
 पशुसेवा चुनने के लिए धन्यवाद! ❤️`,
@@ -83,47 +97,61 @@ Thank you for choosing PashuSeva! ❤️`,
       header: 'PashuSeva',
       footer: 'Dispatch notification',
       body: `Namaste {{NAME}} ji! 🙏
-
 Good news! Your PashuSeva order {{ORDER}} has been dispatched. 🚚
 
-Order details:
+*Tracking number:*
+{{TRACKING}}
+You can check your delivery status by entering your tracking number on the official India Post website:
+https://www.indiapost.gov.in/
+
+*Order details:*
 {{ITEMS}}
 
-Order summary
-• Total amount: ₹{{TOTAL}}
+*Delivery address:*
+{{ADDRESS}}
+
+*Order summary:*
+• Total amount: {{TOTAL}}
 • Payment method: {{METHOD}}
 • Payment status: {{STATUS}}
 • {{AMOUNT}}
-• Tracking number: {{TRACKING}}
 
-Expected delivery: approximately 5–7 days from dispatch (estimate, not guaranteed).
-
+*Expected delivery:*
+Approximately 5–7 days from dispatch (estimate, not guaranteed).
 Please keep your phone available for delivery updates.
 
-Thank you for choosing PashuSeva! ❤️`,
+Thank you for choosing PashuSeva! ❤️
+For any assistance, please feel free to contact us.`,
     },
     HI: {
       header: 'पशुसेवा',
       footer: 'डिस्पैच सूचना',
       body: `नमस्ते {{NAME}} जी! 🙏
-
 खुशखबरी! आपका पशुसेवा ऑर्डर {{ORDER}} भेज दिया गया है। 🚚
 
-ऑर्डर का विवरण:
+*ट्रैकिंग नंबर:*
+{{TRACKING}}
+आप इंडिया पोस्ट की वेबसाइट पर अपना ट्रैकिंग नंबर डालकर ऑर्डर की स्थिति देख सकते हैं:
+https://www.indiapost.gov.in/
+
+*ऑर्डर का विवरण:*
 {{ITEMS}}
 
-ऑर्डर का हिसाब:
-• कुल राशि: ₹{{TOTAL}}
+*डिलीवरी का पता:*
+{{ADDRESS}}
+
+*ऑर्डर का हिसाब:*
+• कुल राशि: {{TOTAL}}
 • भुगतान का तरीका: {{METHOD}}
 • भुगतान की स्थिति: {{STATUS}}
 • {{AMOUNT}}
-• ट्रैकिंग नंबर: {{TRACKING}}
 
-अनुमानित डिलीवरी: ऑर्डर भेजे जाने के लगभग 5–7 दिनों में पहुंचने की उम्मीद है। यह केवल अनुमान है, पक्की तारीख नहीं।
-
+*अनुमानित डिलीवरी:*
+ऑर्डर भेजे जाने के लगभग 5–7 दिनों में पहुंचने की उम्मीद है। यह केवल अनुमान है, पक्की तारीख नहीं।
 डिलीवरी अपडेट के लिए कृपया अपना फ़ोन चालू रखें।
 
-पशुसेवा चुनने के लिए धन्यवाद! ❤️`,
+पशुसेवा चुनने के लिए धन्यवाद! ❤️
+किसी भी सहायता के लिए हमसे संपर्क करें।`,
     },
   },
 };

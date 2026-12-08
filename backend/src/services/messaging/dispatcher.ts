@@ -136,6 +136,8 @@ function loadMessage(id: number) {
 }
 
 async function eligibility(m: Msg): Promise<string | null> {
+  // Switched off after this record was queued (WHATSAPP_SEND_DISPATCH=false): never send it.
+  if (m.type === 'ORDER_DISPATCHED' && !config.whatsapp.sendDispatch) return SKIP_REASONS.DISPATCH_OFF;
   const customer = await prisma.customer.findUnique({
     where: { id: m.customerId },
     select: { whatsappConsent: true, deletedAt: true, purgedAt: true },

@@ -1,7 +1,7 @@
 import type { OrderPaymentSummary } from '../../../utils/paymentSummary';
 import { BODY_MAX, getTemplate, MAX_PRODUCT_LINES, renderTemplate, Slot, TemplateDefinition, TemplateKey } from './definitions';
 import { formatQuantity, formatRupees } from './format';
-import { amountLine, Lang, moreItems, PAYMENT_METHOD, PAYMENT_STATUS, TRACKING_FALLBACK } from './i18n';
+import { ADDRESS_FALLBACK, amountLine, Lang, moreItems, PAYMENT_METHOD, PAYMENT_STATUS, totalLine, TRACKING_FALLBACK } from './i18n';
 import { graphemeLength, paramProblem, sanitizeParam, truncateGraphemes } from './sanitize';
 
 // Phase 32 B4 + Q17 (PHASE32_TODO.md §4, §20.1): order snapshot → template parameters.
@@ -35,11 +35,17 @@ export interface ConfirmationSnapshot {
   customerName: string;
   orderNumber: string;
   items: MessageItem[];
+  /** One-line delivery address (formatDeliveryAddress). Optional: snapshots stored
+   *  before the owner GO of 2026-12-02 have none → the "not on file" text. */
+  deliveryAddress?: string | null;
 }
 
 export interface DispatchSnapshot extends ConfirmationSnapshot {
   payment: OrderPaymentSummary; // from getOrderPaymentSummary (B0) — never recomputed here
   articleNumber: string | null;
+  /** Order discount / delivery charge (shown only when not zero). Optional: older snapshots → 0. */
+  discount?: number | null;
+  deliveryCharge?: number | null;
 }
 
 export interface BuiltMessage {
@@ -60,6 +66,7 @@ export interface BuiltMessage {
 
 const NAME_MAX = 60; // customer name
 const ORDER_NO_MAX = 40;
+const ADDRESS_MAX = 300;
 const NO_SHORTENING = 100_000; // product names are never shortened by the sanitizer
 const LINE5_SEPARATOR = '; ';
 const SAFETY_MARGIN = 16;
@@ -184,22 +191,43 @@ function build(
   };
 }
 
+function addressValue(address: string | null | undefined, lang: Lang, max = ADDRESS_MAX): string {
+  const cleaned = sanitizeParam(address ?? '', max);
+  return cleaned === '-' ? ADDRESS_FALLBACK[lang] : cleaned;
+}
+
+// The address gives way before any product: if the products would have to be
+// shortened or "+N more"-ed (1024 limit), the address end is trimmed ("…") first, down
+// to ADDRESS_MIN. Never happens with real data (every one of the 526
+// orders in the production copy fits in full, 2026-12-04); it only guards the theoretical worst case.
+const ADDRESS_STEPS = [ADDRESS_MAX, 200, 160, 120, 90];
+function buildWithAddress(address: string | null | undefined, lang: Lang, make: (addr: string) => BuiltMessage): BuiltMessage {
+  let m = make(addressValue(address, lang));
+  for (const cap of ADDRESS_STEPS.slice(1)) {
+    if (!m.shortenedLine && m.omittedProducts === 0) break;
+    m = make(addressValue(address, lang, cap));
+  }
+  return m;
+}
+
 export function buildConfirmationParams(s: ConfirmationSnapshot, lang: Lang): BuiltMessage {
-  return build('confirmation', lang, s.items, false, {
+  return buildWithAddress(s.deliveryAddress, lang, (address) => build('confirmation', lang, s.items, false, {
     NAME: [sanitizeParam(s.customerName, NAME_MAX)],
     ORDER: [sanitizeParam(s.orderNumber, ORDER_NO_MAX)],
-  });
+    ADDRESS: [address],
+  }));
 }
 
 export function buildDispatchParams(s: DispatchSnapshot, lang: Lang): BuiltMessage {
   const { kind, total, paid, due } = s.payment;
-  return build('dispatched', lang, s.items, true, {
+  return buildWithAddress(s.deliveryAddress, lang, (address) => build('dispatched', lang, s.items, true, {
     NAME: [sanitizeParam(s.customerName, NAME_MAX)],
     ORDER: [sanitizeParam(s.orderNumber, ORDER_NO_MAX)],
-    TOTAL: [formatRupees(total)],
+    ADDRESS: [address],
+    TOTAL: [totalLine(lang, { total, discount: s.discount, deliveryCharge: s.deliveryCharge })],
     METHOD: [PAYMENT_METHOD[lang][kind]],
     STATUS: [PAYMENT_STATUS[lang][kind]],
     AMOUNT: [amountLine(lang, kind, { total, paid, due })],
     TRACKING: [s.articleNumber && s.articleNumber.trim() !== '' ? sanitizeParam(s.articleNumber, 40) : TRACKING_FALLBACK[lang]],
-  });
+  }));
 }

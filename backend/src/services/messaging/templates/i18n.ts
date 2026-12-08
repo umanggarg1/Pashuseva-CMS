@@ -68,6 +68,30 @@ export function amountLine(
   }
 }
 
+/**
+ * Dispatch "Total amount" value (owner, 2026-12-04). The discount and the delivery
+ * charge appear ONLY when not zero: "₹1,050", "₹950 (Discount: ₹100)",
+ * "₹1,000 (Discount: ₹100, Delivery charge: ₹50)". No plus/minus signs.
+ */
+export function totalLine(
+  lang: Lang,
+  amounts: { total: number; discount?: number | null; deliveryCharge?: number | null }
+): string {
+  const parts: string[] = [];
+  const discount = amounts.discount ?? 0;
+  const delivery = amounts.deliveryCharge ?? 0;
+  if (discount > 0) parts.push(`${lang === 'EN' ? 'Discount' : 'छूट'}: ₹${formatRupees(discount)}`);
+  if (delivery > 0) parts.push(`${lang === 'EN' ? 'Delivery charge' : 'डिलीवरी शुल्क'}: ₹${formatRupees(delivery)}`);
+  const total = `₹${formatRupees(amounts.total)}`;
+  return parts.length ? `${total} (${parts.join(', ')})` : total;
+}
+
+/** Delivery address value when the order has no address on file (owner GO 2026-12-02). */
+export const ADDRESS_FALLBACK: Record<Lang, string> = {
+  EN: 'Not on file, please contact us',
+  HI: 'पता उपलब्ध नहीं है, कृपया हमसे संपर्क करें',
+};
+
 /** {{8}} when the order has no Article No. yet (Q7). B6, final. */
 export const TRACKING_FALLBACK: Record<Lang, string> = {
   EN: 'Will be shared soon',

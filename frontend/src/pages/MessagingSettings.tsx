@@ -90,6 +90,11 @@ export default function MessagingSettings() {
                 </span>
               </Row>
               {s.providerReason && <p className="text-xs text-muted-foreground">{s.providerReason}</p>}
+              <Row label="Messages sent">
+                <span data-testid="state-dispatch">
+                  {s.sendDispatch ? 'Order confirmation and dispatch' : 'Order confirmation only (dispatch messages are switched off)'}
+                </span>
+              </Row>
               <Row label="Status">
                 {s.paused ? (
                   <span data-testid="state-paused" className="text-amber-800">

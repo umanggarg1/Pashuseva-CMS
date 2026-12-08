@@ -1,6 +1,7 @@
 import type { PrismaClientOrTx } from '../../lib/prisma';
 import { getOrderPaymentSummary } from '../orderPayment';
 import type { ConfirmationSnapshot, DispatchSnapshot, MessageItem } from './templates/builders';
+import { formatDeliveryAddress } from './templates/format';
 
 // Phase 32 B5 (PHASE32_TODO.md §18 B5): the facts a WhatsApp message shows, read from
 // the SAVED order — never from the current product catalogue or from client input:
@@ -34,11 +35,14 @@ export async function loadOrderMessageSnapshot(
       createdAt: true,
       customerId: true,
       total: true,
+      discount: true,
+      shipping: true,
       paymentStatus: true,
       articleNumber: true,
       // Phase 33: the name this order keeps after a later customer edit.
       contactName: true,
       customer: { select: { name: true } },
+      address: { select: { addressLine: true, landmark: true, city: true, district: true, state: true, pincode: true } },
       items: {
         select: { productName: true, quantity: true, unit: true, totalPrice: true },
         orderBy: { id: 'asc' },
@@ -57,6 +61,7 @@ export async function loadOrderMessageSnapshot(
     customerName: order.contactName ?? order.customer.name,
     orderNumber: order.orderNumber,
     items,
+    deliveryAddress: formatDeliveryAddress(order.address),
   };
   const payment = await getOrderPaymentSummary(
     { id: order.id, total: order.total, paymentStatus: order.paymentStatus },
@@ -68,6 +73,6 @@ export async function loadOrderMessageSnapshot(
     customerId: order.customerId,
     orderCreatedAt: order.createdAt,
     confirmation,
-    dispatch: { ...confirmation, payment, articleNumber: order.articleNumber },
+    dispatch: { ...confirmation, payment, articleNumber: order.articleNumber, discount: order.discount, deliveryCharge: order.shipping },
   };
 }
