@@ -20,6 +20,7 @@ import OrderDetail from './pages/OrderDetail';
 import Trash from './pages/Trash';
 import TrashDetail from './pages/TrashDetail';
 import StaticInfoPage from './pages/StaticInfoPage';
+import PrivacyPolicy from './pages/PrivacyPolicy';
 import Sidebar from './components/Sidebar';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
@@ -71,7 +72,7 @@ export default function App() {
       <Route path="/reset-password" element={<ResetPassword />} />
       <Route path="/about" element={<StaticInfoPage title="About Us" />} />
       <Route path="/contact" element={<StaticInfoPage title="Contact Us" />} />
-      <Route path="/privacy-policy" element={<StaticInfoPage title="Privacy Policy" />} />
+      <Route path="/privacy-policy" element={<PrivacyPolicy />} />
       <Route path="/terms-conditions" element={<StaticInfoPage title="Terms & Conditions" />} />
 
       <Route element={<RequireAuth />}>
