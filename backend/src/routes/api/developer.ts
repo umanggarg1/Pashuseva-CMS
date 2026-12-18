@@ -1,0 +1,17 @@
+import { Router } from 'express';
+import { developerController } from '../../controllers/developer.controller';
+import { asyncHandler } from '../../utils/asyncHandler';
+import { authenticate } from '../../middleware/authenticate';
+import { requireRole } from '../../middleware/authorize';
+
+const router = Router();
+
+// Phase 36A: the Developer section is Admin-only (PHASE36_TODO.md decision #5).
+// Read-only: no route here can change or delete a log row.
+router.use(authenticate, requireRole('ADMIN'));
+
+router.get('/overview', asyncHandler(developerController.overview));
+router.get('/downloads', asyncHandler(developerController.downloads));
+router.get('/downloads/employees', asyncHandler(developerController.downloadEmployees));
+
+export default router;

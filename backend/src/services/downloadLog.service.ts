@@ -1,0 +1,107 @@
+import type { Request } from 'express';
+import prisma from '../lib/prisma';
+import { Prisma } from '../generated/prisma/client';
+import logger from '../logger';
+
+// Phase 36A (PHASE36_TODO.md section 2): one AuditLog row per order download
+// attempt, with module 'DOWNLOAD'. Writing the row never blocks or breaks the
+// download (owner decision #2): any failure here is only a server-log warning.
+
+export const DOWNLOAD_MODULE = 'DOWNLOAD';
+
+export type DownloadFormat = 'EXCEL' | 'PDF';
+export type DownloadResult = 'SUCCESS' | 'FAILED' | 'DENIED';
+// The downloader's effective order Data Scope (utils/dataScope.ts): ALL = every
+// order, TEAM = a Manager's team, OWN = an Employee's assigned orders.
+export type DownloadScope = 'ALL' | 'TEAM' | 'OWN';
+
+export const DOWNLOAD_ACTION: Record<DownloadFormat, string> = {
+  EXCEL: 'Downloaded orders (Excel)',
+  PDF: 'Downloaded orders (PDF)',
+};
+
+type ActingUser = NonNullable<Request['user']>;
+
+export function effectiveOrderScope(user: Pick<ActingUser, 'role' | 'orderDataScope'>): DownloadScope {
+  if (user.role === 'ADMIN' || user.orderDataScope === 'ALL') return 'ALL';
+  return user.role === 'MANAGER' ? 'TEAM' : 'OWN';
+}
+
+const MAX_TEXT = 300;
+const clip = (v: unknown): string | null => {
+  if (typeof v !== 'string') return null;
+  const t = v.trim();
+  return t === '' ? null : t.slice(0, MAX_TEXT);
+};
+
+// The filters exactly as the request sent them (the export dialog sends the
+// dates as YYYY-MM-DD). Kept raw, so a FAILED row still shows what was asked for.
+export function requestedFilters(query: Request['query']) {
+  return {
+    dateFrom: clip(query.dateFrom),
+    dateTo: clip(query.dateTo),
+    payment: clip(query.payment) ?? 'all',
+    district: clip(query.district) ?? 'all',
+    delivery: clip(query.delivery) ?? 'all',
+  };
+}
+
+// Behind Vercel's /api rewrite and Render's proxy, req.ip (trust proxy 1) may
+// be the Vercel edge, not the employee. The left-most X-Forwarded-For entry is
+// the original client as the first proxy reported it, so that is preferred, and
+// the whole chain is kept in meta for checking.
+function clientIp(req: Request): { ip: string | null; forwardedFor: string | null } {
+  const xff = req.headers['x-forwarded-for'];
+  const chain = clip(Array.isArray(xff) ? xff.join(', ') : xff);
+  const first = chain?.split(',')[0]?.trim();
+  return { ip: clip(first) ?? clip(req.ip), forwardedFor: chain };
+}
+
+export interface DownloadLogInput {
+  req: Request;
+  format: DownloadFormat;
+  result: DownloadResult;
+  rowCount?: number;
+  totalAmount?: number;
+  fileSizeBytes?: number;
+  durationMs?: number;
+  error?: string;
+}
+
+export async function recordDownload(input: DownloadLogInput): Promise<void> {
+  const { req } = input;
+  try {
+    if (!req.user) return;
+    const actor = await prisma.user.findUnique({
+      where: { id: req.user.id },
+      select: { name: true, email: true, role: true },
+    });
+    const { ip, forwardedFor } = clientIp(req);
+    const meta: Prisma.InputJsonValue = {
+      format: input.format,
+      filters: requestedFilters(req.query),
+      dataScope: effectiveOrderScope(req.user),
+      ...(input.rowCount !== undefined && { rowCount: input.rowCount }),
+      ...(input.totalAmount !== undefined && { totalAmount: input.totalAmount }),
+      ...(input.fileSizeBytes !== undefined && { fileSizeBytes: input.fileSizeBytes }),
+      ...(input.durationMs !== undefined && { durationMs: input.durationMs }),
+      ...(input.error && { error: input.error.slice(0, MAX_TEXT) }),
+      ...(forwardedFor && { forwardedFor }),
+    };
+    await prisma.auditLog.create({
+      data: {
+        userId: req.user.id,
+        action: DOWNLOAD_ACTION[input.format],
+        module: DOWNLOAD_MODULE,
+        result: input.result,
+        meta,
+        ip,
+        userAgent: clip(req.headers['user-agent']),
+        actorName: actor?.name ?? actor?.email ?? null,
+        actorRole: actor?.role ?? req.user.role ?? null,
+      },
+    });
+  } catch (err) {
+    logger.warn('[download-log] could not record an order download; the download was not blocked', err);
+  }
+}

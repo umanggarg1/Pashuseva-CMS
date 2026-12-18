@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { orderController } from '../../controllers/order.controller';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { authenticate } from '../../middleware/authenticate';
-import { authorize } from '../../middleware/authorize';
+import { authorize, authorizeOrderDownload } from '../../middleware/authorize';
 import { checkOrderAccess } from '../../middleware/checkAccess';
 import { messagingController } from '../../controllers/messaging.controller';
 
@@ -40,8 +40,10 @@ router.get(
 // orderService.exportCount/exportRows still apply the same Data Scope as the normal
 // list on top, so an export never returns rows the caller couldn't already see.
 router.get('/export/count', authorize('order:export'), asyncHandler(orderController.exportCount));
-router.get('/export/excel', authorize('order:export'), asyncHandler(orderController.exportExcel));
-router.get('/export/pdf', authorize('order:export'), asyncHandler(orderController.exportPdf));
+// Phase 36A: the Excel/PDF routes use authorizeOrderDownload, which is the same
+// order:export check but also writes a DENIED row to the download history.
+router.get('/export/excel', authorizeOrderDownload('EXCEL'), asyncHandler(orderController.exportExcel));
+router.get('/export/pdf', authorizeOrderDownload('PDF'), asyncHandler(orderController.exportPdf));
 
 router.get(
   '/:id',

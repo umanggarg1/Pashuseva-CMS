@@ -10,6 +10,7 @@ import dashboardRouter from './dashboard';
 import reportsRouter from './reports';
 import trashRouter from './trash';
 import messagingRouter from './messaging';
+import developerRouter from './developer';
 
 const router = Router();
 
@@ -27,5 +28,7 @@ router.use('/reports', reportsRouter);
 router.use('/trash', trashRouter);
 // Phase 32 C6: Admin Messaging page (message:manage).
 router.use('/messaging', messagingRouter);
+// Phase 36A: Developer Control Center (Admin only).
+router.use('/developer', developerRouter);
 
 export default router;

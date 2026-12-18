@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { LayoutDashboard, Users, ShoppingCart, Package, UserCog, BarChart3, Trash2, MessageCircle } from 'lucide-react';
+import { LayoutDashboard, Users, ShoppingCart, Package, UserCog, BarChart3, Trash2, MessageCircle, Code2 } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
 import { useCurrentUser, hasPermission, type Role } from '@/lib/auth';
@@ -84,6 +84,15 @@ export function NavLinks({
                 {trashCountQuery.data.total}
               </span>
             )}
+          </Link>
+          {/* Phase 36A: Developer Control Center, Admin only. Trash stays its own item above. */}
+          <Link
+            to="/developer"
+            onClick={onNavigate}
+            className="flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+          >
+            <Code2 className="h-4 w-4" />
+            Developer
           </Link>
         </>
       )}

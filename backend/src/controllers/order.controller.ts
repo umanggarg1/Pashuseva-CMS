@@ -19,6 +19,7 @@ import { paymentIdParamSchema, createPaymentSchema, reversePaymentSchema } from 
 import { HttpError } from '../utils/httpError';
 import { generateParcelSummaryPdf } from '../services/parcelSummary.service';
 import { generateOrdersExcel, generateOrdersPdf } from '../services/orderExport.service';
+import { recordDownload, type DownloadFormat } from '../services/downloadLog.service';
 
 function requireActingUser(req: Request) {
   if (!req.user) throw new HttpError(401, 'Not authenticated');
@@ -78,6 +79,47 @@ function buildExportSummary(rows: Awaited<ReturnType<typeof orderService.exportR
   };
 }
 
+const EXPORT_FILE: Record<DownloadFormat, { contentType: string; filename: string }> = {
+  EXCEL: {
+    contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    filename: 'orders-export.xlsx',
+  },
+  PDF: { contentType: 'application/pdf', filename: 'orders-export.pdf' },
+};
+
+async function sendOrderExport(req: Request, res: Response, format: DownloadFormat) {
+  const started = Date.now();
+  let buffer: Buffer;
+  let summary: ReturnType<typeof buildExportSummary>;
+  try {
+    const filters = orderExportFiltersSchema.parse(req.query);
+    const rows = await orderService.exportRows(requireActingUser(req), filters);
+    summary = buildExportSummary(rows, filters);
+    buffer = format === 'EXCEL' ? await generateOrdersExcel(rows, summary) : await generateOrdersPdf(rows, summary);
+  } catch (err) {
+    await recordDownload({
+      req,
+      format,
+      result: 'FAILED',
+      durationMs: Date.now() - started,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    throw err;
+  }
+  await recordDownload({
+    req,
+    format,
+    result: 'SUCCESS',
+    rowCount: summary.orderCount,
+    totalAmount: summary.totalAmount,
+    fileSizeBytes: buffer.length,
+    durationMs: Date.now() - started,
+  });
+  res.setHeader('Content-Type', EXPORT_FILE[format].contentType);
+  res.setHeader('Content-Disposition', `attachment; filename="${EXPORT_FILE[format].filename}"`);
+  res.send(buffer);
+}
+
 export const orderController = {
   async list(req: Request, res: Response) {
     const query = orderListQuerySchema.parse(req.query);
@@ -94,25 +136,15 @@ export const orderController = {
     res.json({ count });
   },
 
+  // Phase 36A: every Excel/PDF download writes one AuditLog row (module DOWNLOAD):
+  // SUCCESS after the file is built, FAILED if the filters or the build fail.
+  // The log write itself never blocks the download (services/downloadLog.service.ts).
   async exportExcel(req: Request, res: Response) {
-    const filters = orderExportFiltersSchema.parse(req.query);
-    const rows = await orderService.exportRows(requireActingUser(req), filters);
-    const buffer = await generateOrdersExcel(rows, buildExportSummary(rows, filters));
-    res.setHeader(
-      'Content-Type',
-      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-    );
-    res.setHeader('Content-Disposition', 'attachment; filename="orders-export.xlsx"');
-    res.send(buffer);
+    await sendOrderExport(req, res, 'EXCEL');
   },
 
   async exportPdf(req: Request, res: Response) {
-    const filters = orderExportFiltersSchema.parse(req.query);
-    const rows = await orderService.exportRows(requireActingUser(req), filters);
-    const buffer = await generateOrdersPdf(rows, buildExportSummary(rows, filters));
-    res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', 'attachment; filename="orders-export.pdf"');
-    res.send(buffer);
+    await sendOrderExport(req, res, 'PDF');
   },
 
   async getById(req: Request, res: Response) {

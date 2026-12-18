@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Routes, Route, Outlet } from 'react-router-dom';
 import Home from './pages/Home';
 import Login from './pages/Login';
@@ -29,6 +29,13 @@ import RequireAuth from './components/RequireAuth';
 import RequireRole from './components/RequireRole';
 import RequirePermission from './components/RequirePermission';
 import GlobalSearch from './components/GlobalSearch';
+import { Skeleton } from './components/ui/skeleton';
+
+// Phase 36A: the Admin-only Developer pages are lazy-loaded, so their code is
+// not part of the bundle every staff member downloads.
+const DeveloperLayout = lazy(() => import('./pages/developer/DeveloperLayout'));
+const DeveloperOverview = lazy(() => import('./pages/developer/DeveloperOverview'));
+const DownloadHistory = lazy(() => import('./pages/developer/DownloadHistory'));
 
 function AppShell() {
   const [searchOpen, setSearchOpen] = useState(false);
@@ -101,6 +108,18 @@ export default function App() {
           <Route element={<RequireRole roles={['ADMIN']} />}>
             <Route path="/trash" element={<Trash />} />
             <Route path="/trash/:type/:id" element={<TrashDetail />} />
+            {/* Phase 36A: Developer Control Center, Admin only (PHASE36_TODO.md). */}
+            <Route
+              path="/developer"
+              element={
+                <Suspense fallback={<Skeleton className="h-64 w-full" />}>
+                  <DeveloperLayout />
+                </Suspense>
+              }
+            >
+              <Route index element={<DeveloperOverview />} />
+              <Route path="downloads" element={<DownloadHistory />} />
+            </Route>
           </Route>
         </Route>
       </Route>

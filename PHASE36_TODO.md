@@ -1,0 +1,304 @@
+# Phase 36 — Developer Control Center (Overview / Proposal)
+
+**Status: 36A Built + Locally Tested 2026-12-18 (not committed or deployed; see section 10). 36B–36E Planned.**
+Source: the owner's pasted "Developer Tab / Developer Control Center" proposal, checked against
+the code as it is at commit `28ceb9b`.
+
+**Owner's top priority:** who downloads order details, the date and time, and the settings
+(filters) they used.
+
+---
+
+## 1. What already exists
+
+The CRM already records much of this. Phase 36 should build on it, not start again.
+
+| Already in the code | Where | What it records | Gap |
+|---|---|---|---|
+| `AuditLog` table | `schema.prisma` (id, userId, action, meta JSON, createdAt) | Deleting, restoring and permanently deleting Customers, Orders, Products and Employees. WhatsApp: resend, resume, template refresh, on/off switches, resolving UNKNOWN messages | No module/record columns, no IP/device, no result. Only an index on `userId`. There is **no page that lists it**: it shows only inside the Employee Trash detail (`findAuditAbout`) and next to the WhatsApp switches |
+| `OrderActivity` | per order | action + **oldValue/newValue** for order edits | Shown only on that order's page. There is no "everything this employee did" view |
+| `CustomerActivity`, `ProductActivity`, `StockHistory`, `DeliveryTracking`, notes | per record | create/edit history with `createdById` | Same: shown per record, never per employee |
+| `OutboundMessage` + `MessageStatusEvent` | Phase 32 | every WhatsApp message, attempt, retry, skip, delivery or read event | Already a full log. Shown in Settings → WhatsApp Messaging |
+| Trash page `/trash` | Admin only | deleted records, restore, 10-day purge | Already complete |
+| `User.lastLoginAt`, `reviewedBy/At`, `suspendedBy/At` | User row | last login, who approved or suspended | Only the **latest** value, no history. Failed logins are not recorded anywhere (the rate limiter only blocks them) |
+| `logger.ts` | console → Render logs | errors and warnings | Not stored. Render keeps logs only a short time |
+
+### Not recorded today (important)
+
+- **Order Excel/PDF downloads** (`GET /orders/export/excel`, `/orders/export/pdf`): **not logged at all.**
+  The filters are `dateFrom`, `dateTo`, `payment` (all/paid/unpaid), `district`, `delivery`
+  (all/delivered/undelivered). The downloader's Data Scope (All / Team / Own) also limits the rows.
+- **Reports page CSV downloads** (3 buttons, `exportToCsv` in `Reports.tsx`): the file is made **in the
+  browser**, so the server never sees these downloads.
+- **Parcel summary PDF** (`/orders/:id/parcel-summary`): made on the server, not logged.
+- **Print order** (`window.print()`): happens only in the browser.
+- Login success/failure history, approve/reject, suspend/reactivate, role change, permission
+  grant/removal, Employee name/email edits: **none of these are in AuditLog**.
+
+---
+
+## 2. Priority feature: Download & Export History
+
+For each order download, record:
+
+| Field | Example | Source |
+|---|---|---|
+| Who | User id + **name and role at that moment** (kept even if the employee is renamed or deleted) | `req.user` |
+| When | stored in UTC, shown in IST: 18 Dec 2026, 10:20 AM | `createdAt` |
+| What | Orders → Excel / PDF | the route |
+| Settings used | Date 11 Dec – 18 Dec 2026 · Payment: Unpaid · District: Hisar · Delivery: All | the parsed `orderExportFiltersSchema` |
+| Data Scope | All / Team / Own | the acting user |
+| Result | rows in the file (e.g. 142), total ₹ amount, file size | `rows.length` + the summary the export already builds |
+| Outcome | Success / Failed / **Denied** (no `order:export` permission) | handler + `authorize` |
+| Where from | IP address + browser/OS/device (short form) | `req.ip` works now because `trust proxy` is set; `User-Agent` |
+
+How it works (no extra clicks for staff):
+- Write one AuditLog row inside the Excel/PDF handler, after the file is built and before it is sent.
+  A failed build is recorded as Failed.
+- **Do not log `/export/count`**: it is the preview number shown while staff change filters, so logging
+  it would add many meaningless rows.
+- Reports CSV: the browser sends one small `POST /audit/download` call when the CSV is made. This
+  depends on the browser, so a technical user could skip it; it is fine for normal staff. The
+  alternative is moving CSV generation to the server (more work).
+- Parcel summary PDF: log it the same way (one row, order number).
+- Print: optional. We can log a "Print clicked" event, but the browser cannot confirm the page was printed.
+
+**Decision for the owner:** if the log write fails (rare), do we (a) still allow the download
+(recommended: downloads never break) or (b) block it so nothing goes unrecorded?
+
+---
+
+## 3. What we need, what we don't
+
+### Need (high value, matches how the CRM is used)
+
+1. **Download & Export History** (section 2): the main request.
+2. **Security & Login log**: login success, **failed login** (the email that was tried, never the
+   password), password change/reset, approve/reject, suspend/reactivate, role change, permission
+   granted/removed. These events happen rarely, so they add little data.
+3. **Employee Activity page**: one timeline per employee. It is built by **reading the tables we already
+   have** (AuditLog + OrderActivity + CustomerActivity + ProductActivity + StockHistory, all by
+   `createdById`), so the old/new values for order edits appear without storing them twice.
+4. **Developer Center shell**: an Admin-only page with tabs and filters (employee, date preset
+   Today/Yesterday/7/30/Custom, module, action, result, record ID, text search), pagination, and
+   "export this filtered log". That export is itself logged.
+5. **Close the AuditLog gaps**: write rows for the user/permission events listed in section 1.
+
+### Useful later (medium)
+
+- Old/new values for **customer** edits, where `CustomerActivity.metadata` doesn't already have them.
+  Store **only the fields that changed**, never the whole record.
+- Activity counts on each employee card (orders created, downloads, last activity).
+- A System Information panel: git commit, build time, latest migration name, WhatsApp on/off, DB size.
+  Cheap to build because it is read-only.
+- Retention cleanup (section 5) inside the existing daily in-process job (the same one that purges Trash).
+
+### Don't need (skip or defer, with reasons)
+
+| Proposed item | Why not |
+|---|---|
+| **Session ID** | Login uses stateless JWTs, so there are no sessions to record. Adding a sessions table is its own project |
+| **Logout tracking** | Logout only clears the token in the browser, and closing the tab never logs out. The result would be unreliable |
+| **Tamper detection / hash chain** | Too much for a small team. No staff screen can edit or delete logs, and only the DB owner can. Revisit if needed for legal reasons |
+| **Errors & Debug Logs with stack traces in the DB** | Every error becomes a DB write, and stack traces may contain data. Use Render logs now, or a free error tracker (e.g. Sentry) later |
+| **Request ID** | Only useful together with an error tracker. Defer with it |
+| **Developer Settings: feature flags** | Already exists: the Phase 35 Admin switches. Nothing new needed |
+| **Retention as a settings screen** | Set a fixed rule in code (section 5); a settings UI isn't needed |
+| **Logging page views / every GET** | This is the step that **would** make the DB grow fast and the site slower. Log changes and downloads only, never reads |
+| **"Other activity" catch-all** | Too vague to filter on. Each event gets a clear name instead |
+| **Mandatory "Reason" for deletes** | Goes against the no-extra-clicks rule for staff forms. At most an **optional** reason field |
+| **WhatsApp System Logs as a new log** | It already exists (`OutboundMessage` + `MessageStatusEvent`). Link to it or move it; don't rebuild it |
+| **Copying OrderActivity etc. into AuditLog** | Would store the same data twice. Read both instead |
+
+---
+
+## 4. Effect on speed
+
+| Area | Effect | Why |
+|---|---|---|
+| Staff pages (orders, customers, products) | **No noticeable change** | One small insert (~2–10 ms) per **change** action. No logging on page loads or lists |
+| Order downloads | **No noticeable change** | Building the Excel/PDF takes far longer than one insert |
+| Login | +1 insert, not noticeable | |
+| Developer Center itself | Fast **if** built correctly | Must be paginated (e.g. 50 rows) and indexed on `createdAt`, `(userId, createdAt)` and `(module, createdAt)`. Never load "all logs" at once |
+| Existing `findAuditAbout` | Gets slower as the log grows | It searches inside the JSON `meta.userId` with no index. Fix: a real `targetUserId` / `recordId` column |
+| Frontend bundle | None for staff, **if** the Developer pages are lazy-loaded | Admin-only code shouldn't be added to the bundle every user downloads (`App.tsx` currently has no `lazy()`) |
+| Render backend | No new background load | Cleanup runs once a day in the existing interval |
+
+---
+
+## 5. Effect on the database
+
+Yes, the database will grow, by a manageable amount. Rough estimate (each row is about
+0.5–1 KB including indexes; changed-fields-only JSON):
+
+| Source | Likely volume | Size |
+|---|---|---|
+| Downloads (Excel/PDF/CSV/parcel) | ~10–50 / day | < 2 MB / year |
+| Logins + failed logins | ~20–100 / day | ~10–30 MB / year |
+| User/permission/admin events | a few / week | negligible |
+| Full write logging later (every create/edit) | ~500–2,000 / day | ~150–600 MB / year: **the only part that needs care** |
+
+- Section 2 + the login log alone add **only tens of MB per year**.
+- The Employee Activity timeline adds **nothing**, because it reads tables that already exist.
+- **Retention rule (proposed):** downloads + security logs kept **2 years**. Any future general
+  activity log kept **12 months**. Older rows are deleted by the daily job.
+- **Before building:** the owner checks the current DB size and storage limit in the Neon console
+  (a read-only look; Claude must not query the live DB).
+- Backups (`pg_dump`, see the DB backup memory note) get slightly larger.
+
+---
+
+## 6. How the website changes
+
+- **Staff (Employee/Manager):** see nothing new and get no extra clicks. Their downloads and logins
+  are recorded in the background.
+- **Admin:** a new **Developer** item in the sidebar (Admin-only, like Trash).
+- **Database:** one migration. AuditLog gains **nullable** columns (`module`, `recordId`,
+  `targetUserId`, `result`, `ip`, `userAgent`, `actorName`, `actorRole`) and new indexes. Existing rows
+  stay valid, so the migration is safe on deploy (Render runs `prisma migrate deploy` on start).
+- **Privacy:** logs contain customer names and numbers (in old/new values) and staff IPs, so they are
+  Admin-only. Never store passwords, JWTs, reset tokens or the WhatsApp token. The public privacy policy
+  (Phase 34) may need a line saying staff activity is logged.
+- **Who can view:** Admin only, built in like Trash, not a grantable permission. Admin actions are
+  logged too. No screen can edit or delete log rows.
+
+---
+
+## 7. Developer section structure (owner-corrected 2026-12-18)
+
+The main sidebar stays as it is (Dashboard, Orders, Customers, Products, Employees, Reports,
+Categories, **Trash**), plus one new **Developer** item. Developer pages:
+
+| Developer page | Content | Built in |
+|---|---|---|
+| Overview | Count cards + latest events across all logs | 36A (basic), grows each step |
+| Download & Export History | Section 2. Clicking a row opens the full details: employee + role at the time, exact time, format, rows, ₹ total, every filter, data scope, IP/device, outcome | 36A (orders), 36B (CSV, parcel) |
+| Employee Activity Timeline | Employee selector → timeline across modules (reads the existing tables) | 36D |
+| Security & Login Logs | Logins, failed logins, password, approve/reject, suspend, role, permissions | 36C |
+| Audit Logs | All `AuditLog` rows with filters (deletes/restores, WhatsApp admin actions, user events) | 36D |
+| **WhatsApp Messaging** | **The whole current Settings → WhatsApp Messaging page moves here**: Sending switches, Queue, Message templates, Needs attention | 36E |
+| System Information | Commit, build time, latest migration, `/health`, WhatsApp on/off | 36E |
+| Database & Storage Information | DB size, largest tables, log row counts + retention status (read-only queries from the app) | 36E |
+
+**Trash is NOT in the Developer section.** It stays in the main sidebar where it is now (owner decision).
+
+### Moves
+
+| Current place | Move? | Note |
+|---|---|---|
+| Settings → WhatsApp Messaging (all 4 cards) | **Yes → Developer → WhatsApp Messaging** | The old Settings link is removed. Redirect `/settings/messaging` to the new address so bookmarks still work |
+| Employee audit history (inside the Employee Trash detail) | **Yes** | Becomes part of the Employee Activity Timeline |
+| `/health` endpoint | **Yes** | Shown in System Information |
+| Trash `/trash` | **No** | Stays in the main sidebar |
+| Employees, Reports, Categories, Orders, Customers, Products | **No** | Business pages, unchanged |
+
+### ⚠ Access conflict to settle before 36E
+
+WhatsApp Messaging is gated on the **`message:manage` permission**, not on the Admin role. An Admin
+can grant it to a Manager (`PermissionPicker` lists it). The Developer section is planned as Admin-only.
+If the page moves there unchanged, any non-Admin with `message:manage` loses the switches and
+Needs attention. Options:
+
+- **(a) Recommended:** keep the page's own `message:manage` gate. A non-Admin with that permission
+  sees the Developer item with **only** the WhatsApp Messaging tab. Everything else in Developer stays
+  Admin-only.
+- **(b)** Make WhatsApp Messaging Admin-only too. Only safe if no Manager holds `message:manage`
+  (the owner checks this in Employees → permissions; Claude must not query the live DB).
+
+---
+
+## 8. Proposed order of work (each step can ship on its own)
+
+| Step | Content | Size |
+|---|---|---|
+| 36A | AuditLog columns + indexes migration; **order Excel/PDF download logging**; Developer page with a **Download History** tab (filters, pagination) | Small–Medium: **delivers the priority request** |
+| 36B | Reports CSV + parcel summary logging | Small |
+| 36C | Security & Login log (login ok/fail, password, approve/reject, suspend, role, permissions) | Small–Medium |
+| 36D | Per-employee Activity timeline (reads existing tables) + all-activity view with filters + export of the filtered log | Medium |
+| 36E | Move the **whole** WhatsApp Messaging page into Developer, add System Information + Database & Storage Information, fix `findAuditAbout`, retention cleanup | Small–Medium |
+
+**Note:** 36A delivers the download history only. The complete employee timeline arrives in 36D.
+
+## 9. Decisions (owner's direction, 2026-12-18)
+
+| # | Question | Direction |
+|---|---|---|
+| 1 | Scope | The section 3 Need / Don't need lists, as written |
+| 2 | Download log write fails | **Allow the download**, write a warning to the server log |
+| 3 | Reports CSV | Browser-side logging first; server-side generation possibly later |
+| 4 | Retention | 2 years for downloads/security, 12 months for general activity |
+| 5 | Developer access | Admin only (see the WhatsApp exception, section 7) |
+| 6 | Moves | **The whole WhatsApp Messaging page → Developer. Trash stays in the main sidebar, not in Developer** |
+| 7 | Rollout | 36A first and test it fully, then 36B–36E one at a time |
+
+**Still open:**
+- WhatsApp access: option (a) or (b) in section 7. Needed before 36E only.
+- Prerequisite before 36A: the owner checks the current Neon DB size and storage limit
+  (read-only, in the Neon console).
+- **GO to start 36A.** Nothing has been built.
+
+---
+
+## 10. Phase 36A: completion record (2026-12-18)
+
+**Status: Built + Locally Tested. Not committed, not deployed** (deploy needs the owner's separate approval).
+36B–36E not started.
+
+### What was built
+
+| Part | Files |
+|---|---|
+| Migration (additive: 8 nullable AuditLog columns + indexes on `createdAt`, `(userId, createdAt)`, `(module, createdAt)`) | `backend/prisma/migrations/20261219120000_phase36a_audit_log_columns/`, `schema.prisma` |
+| Download logging, never blocks the download | `backend/src/services/downloadLog.service.ts` |
+| Excel/PDF handlers write SUCCESS (rows, ₹ total, file size, time taken) or FAILED (error + the filters as sent) | `backend/src/controllers/order.controller.ts` (`sendOrderExport`) |
+| DENIED: the same `order:export` check, plus a log row | `authorizeOrderDownload` in `backend/src/middleware/authorize.ts`, used in `routes/api/orders.ts` |
+| Admin-only read API: `GET /api/developer/overview`, `/downloads` (filters + pagination), `/downloads/employees` | `backend/src/{routes/api,controllers,services,schemas}/developer*` |
+| Sidebar **Developer** (Admin only, below Trash). Pages Overview + Download History, details dialog, lazy-loaded | `frontend/src/pages/developer/*`, `components/developer/*`, `lib/developer.ts`, `App.tsx`, `Sidebar.tsx` |
+
+Each row records:
+- who did it, with name and role at the time;
+- the time (UTC, shown in IST);
+- format and outcome (Success / Failed / Denied);
+- the filters as sent (date from/to, payment, district, delivery);
+- the effective data scope (All / Team / Own);
+- row count, ₹ total, file size and duration;
+- IP address, the X-Forwarded-For chain and User-Agent (shown as e.g. "Chrome · Windows · Desktop").
+
+`/orders/export/count` (the dialog's preview number) is deliberately not logged.
+
+### Unchanged (per the owner's instructions)
+- Trash: still its own item in the main sidebar.
+- Settings → WhatsApp Messaging: page, link and access unchanged. Its move into Developer, with option (a)
+  access, is 36E. No messaging code was touched; the WhatsApp outbox was unchanged during the tests.
+- The download dialog: no new clicks for staff.
+
+### Tests (local only: Docker DB `p36a_prod` = copy of the `e_prod` production-backup restore, dropped afterwards)
+- Migration applied cleanly on the production-shaped copy; the 333 existing AuditLog rows were intact.
+- **API 36/36:**
+  - SUCCESS rows for Admin (ALL), Manager (TEAM) and Employee (OWN). Row count equals the preview count.
+  - File size equals the bytes received. Filters are stored as sent.
+  - DENIED for an employee without `order:export` (403).
+  - FAILED for an invalid filter (400).
+  - **A simulated log-write failure (DB trigger) still returned the file.**
+  - The count preview is not logged.
+  - Manager/Employee get 403 on all Developer APIs; logged-out users get 401.
+  - All filters, the date range and pagination work. The overview counts are correct.
+  - The WhatsApp outbox was unchanged.
+- **Browser 20/20 (Playwright):**
+  - A real Orders → Download Orders → Excel download appears at the top of Developer → Overview with the
+    right settings.
+  - The details dialog shows every field.
+  - Filters, Yesterday (empty state) and the Custom range work.
+  - No page errors. No sideways overflow at 390 px width.
+  - A Manager sees no Developer link and gets "no access" at `/developer/downloads`.
+- tsc (backend + frontend), vite build and eslint are clean on all changed files. The Developer code is in
+  separate chunks (main bundle unchanged).
+
+### Open points
+- ~~Owner: check the Neon DB size and storage limit~~ **Done 2026-12-18 (owner, Neon console):** Free plan, 1 GB storage
+  per project; storage used 0.17 GB (17%), history 0 GB; compute 40.32 of 100 CU-hrs; network 0.11 GB. 36A adds
+  under 2 MB a year, so there's plenty of headroom.
+- **After deploy:** check that the stored IP is the employee's address. The app stores the left-most
+  `X-Forwarded-For` entry and keeps the whole chain in the details as "Proxy chain". That chain depends on
+  how Vercel's `/api` rewrite forwards the client address, so it can't be tested locally.
+- Downloads made before the deploy were never recorded, so the history starts at deploy time.

@@ -1,0 +1,61 @@
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/skeleton';
+import EmptyState from '@/components/EmptyState';
+import ErrorState from '@/components/ErrorState';
+import DownloadTable from '@/components/developer/DownloadTable';
+import DownloadDetailsDialog from '@/components/developer/DownloadDetailsDialog';
+import { apiFetch } from '@/lib/api';
+import type { DeveloperOverview as Overview, DownloadRow } from '@/lib/developer';
+
+function Stat({ label, value, hint }: { label: string; value: number | undefined; hint: string }) {
+  return (
+    <Card>
+      <CardHeader className="pb-1">
+        <CardTitle className="text-sm font-medium text-muted-foreground">{label}</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <div className="text-2xl font-semibold">{value ?? <Skeleton className="h-8 w-12" />}</div>
+        <p className="text-xs text-muted-foreground">{hint}</p>
+      </CardContent>
+    </Card>
+  );
+}
+
+export default function DeveloperOverview() {
+  const [open, setOpen] = useState<DownloadRow | null>(null);
+  const query = useQuery({
+    queryKey: ['developer', 'overview'],
+    queryFn: () => apiFetch<Overview>('/developer/overview'),
+  });
+
+  if (query.isError) return <ErrorState message="Could not load the Developer overview." onRetry={() => query.refetch()} />;
+  const d = query.data;
+
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Stat label="Order downloads today" value={d?.downloads.today} hint="Successful Excel/PDF downloads (IST)" />
+        <Stat label="Order downloads, last 7 days" value={d?.downloads.last7Days} hint="Successful, including today" />
+        <Stat label="Failed or denied, last 7 days" value={d?.downloads.failedOrDenied7Days} hint="Errors and attempts without permission" />
+      </div>
+      <div className="flex items-center justify-between">
+        <h2 className="text-base font-semibold">Latest order downloads</h2>
+        <Link to="/developer/downloads" className="text-sm text-primary hover:underline">
+          Full Download History
+        </Link>
+      </div>
+      {!d ? (
+        <Skeleton className="h-40 w-full" />
+      ) : d.recent.length === 0 ? (
+        <EmptyState message="No order downloads recorded yet. Downloads are recorded from Phase 36 onwards." />
+      ) : (
+        <DownloadTable rows={d.recent} onOpen={setOpen} />
+      )}
+      <DownloadDetailsDialog row={open} onOpenChange={(o) => !o && setOpen(null)} />
+    </div>
+  );
+}

@@ -718,15 +718,30 @@ model Notification {
   @@index([userId])
 }
 
+// Phase 36A: the new columns are all nullable. Rows written before Phase 36 keep
+// only userId/action/meta and stay valid. Never edited or deleted from any screen.
 model AuditLog {
   id        Int      @id @default(autoincrement())
   user      User?    @relation(fields: [userId], references: [id])
   userId    Int?
   action    String
   meta      Json?
+  // Phase 36A. module: e.g. 'DOWNLOAD'. result: 'SUCCESS' | 'FAILED' | 'DENIED'.
+  // actorName/actorRole: the user's name and role AT THE TIME (kept after a rename/delete).
+  module       String?
+  recordId     String?
+  targetUserId Int?
+  result       String?
+  ip           String?
+  userAgent    String?
+  actorName    String?
+  actorRole    String?
   createdAt DateTime @default(now())
 
   @@index([userId])
+  @@index([createdAt])
+  @@index([userId, createdAt])
+  @@index([module, createdAt])
 }
 
 // ── Phase 32: WhatsApp automation (PHASE32_TODO.md §5, §9, §12, §19) ───────────

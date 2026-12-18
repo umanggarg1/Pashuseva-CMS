@@ -23,7 +23,7 @@ Deployed · Production Verified · Blocked.
 | Project | PashuSeva CRM (operated by Akash Enterprises, Kanina, Haryana) |
 | Hosting | Backend: Render `pashuseva-cms-1` (runs `prisma migrate deploy` on start). Frontend: Vercel. DB: Neon PostgreSQL 18 |
 | **First production deployment (PERMANENT)** | **22 August 2026** (IST). Evidence: git commits that day. `68c281c` 13:01 "harden for deployment", `c63fa4f` 14:33 Vercel config, `cdf5338` 15:09 "…referenced by the deployed app", `e95af48` 22:23 "…in production". The exact go-live time isn't recorded; the owner can confirm it. |
-| Latest change | 2026-12-18 11:42 IST: Phase 32 change "staff Resend for pre-go-live orders", commit `a7e5c76`, **pushed** (owner GO, staff paused). **Deployed ~11:43 IST** (Render "Deploy live", confirmed by the owner); backend healthy (32/32 health checks 11:43–11:51) |
+| Latest change | 2026-12-18 ~13:10 IST: Phase 36A built and locally tested, **not committed** (owner GO needed). Last commit: 2026-12-18 ~12:20 IST: commit `28ceb9b` (Resend dialog lint fix, frontend only, Vercel), pushed with the owner's GO. Before that: `a7e5c76` Resend for pre-go-live orders, live ~11:43 IST, Production Verified |
 | Latest production deployment | **2026-12-18 ~11:43 IST: Phase 32 change (Resend for old orders), commit `a7e5c76`**, no migration. Before that: 10:36 IST, Phase 35, `e605cf3` |
 
 ## B. Current production state (read-only check 2026-12-18 11:33 IST)
@@ -85,6 +85,7 @@ safeguard passes: consent YES, a valid WhatsApp number, permission, not cancelle
 | 34 | Public privacy policy page | Deployed | `47e18fe` |
 | 35 | Admin on/off switches for confirmation / dispatch | **Production Verified** 2026-12-18 | `e605cf3` |
 | 32 (change) | Staff Resend for pre-go-live orders | **Production Verified** 2026-12-18: real Resend msg #145 (dispatch, order created 14 Dec 09:52 IST, before go-live) → DELIVERED (owner + read-only check) | `a7e5c76` |
+| 36A | Developer section + order download history (Admin only) | **Locally Tested** 2026-12-18 (API 36/36, browser 20/20 on a local copy of the production backup). Not committed, not deployed: waits for owner GO. Has a migration (additive) | none yet |
 
 `PHASE30_TODO.md` exists locally (untracked). It's left untouched on the owner's instruction.
 
@@ -96,7 +97,7 @@ safeguard passes: consent YES, a valid WhatsApp number, permission, not cancelle
   - Documented in `PHASE32_TODO.md` §22 (plus §7.1, §9.2, §13, Q16).
 - **Verified 2026-12-18 ~12:00 IST:** staff Resend msg #145 (dispatch) for a pre-go-live order was created 11:56 IST → DELIVERED.
   Snapshot then: 153 outbound (DELIVERED 8, READ 3, SENT 18, SKIPPED 124), 29 status events.
-- **Next exact action:** none pending for Phase 32. Waiting on the owner's GO to commit this file's update and the `ResendMessageDialog.tsx` lint fix.
+- **Next exact action:** none pending for Phase 32. Resend dialog lint fix `28ceb9b` pushed 2026-12-18 (Vercel), to be confirmed in the app.
 - **Post-push check (read-only, 11:50 IST):** migrations 34 / 0 failed; switches unchanged (both ON); goLive unchanged;
   outbound 144 (DELIVERED 1, READ 1, SENT 18, SKIPPED 124); status events 9; Customer 532 · Order 592 · Payment 186.
   On push, Render restarts the backend (no migration), so staff should pause for a few minutes.
@@ -105,6 +106,8 @@ safeguard passes: consent YES, a valid WhatsApp number, permission, not cancelle
 
 | Item | Waiting for |
 |---|---|
+| Phase 36A: commit + push + deploy (has a migration; Render runs it on start) | Owner GO (separate approval required) |
+| Phase 36A prerequisite: Neon storage check | **Done 2026-12-18:** Free plan, 0.17 GB of 1 GB used; compute 40.32 of 100 CU-hrs |
 | Commit + push the Resend-for-old-orders change | Owner GO |
 | Commit the local doc updates (`PHASE32_TODO.md`, this file) and the `ResendMessageDialog.tsx` lint fix | Owner GO |
 | Remove `WHATSAPP_SEND_DISPATCH` from Render (optional, no effect now) | Owner GO |
@@ -116,13 +119,14 @@ There are no WhatsApp activation approvals pending: both types are ON, by the ow
 
 | Item | Value |
 |---|---|
-| Latest backup | 2026-12-18 10:31 IST, before Phase 35: `D:\pashuseva\backups\pashuseva-full-2026-12-18_1031IST-prePhase35.dump` (SHA256 `8de6c245…5e158`, `.RESTORE.txt` alongside) |
-| Restore test | Passed: 29/29 tables identical; Phase 35 migration applied cleanly to the restored copy |
+| Latest backup | 2026-12-18 15:12 IST, before Phase 36A: `D:\pashuseva\backups\pashuseva-full-2026-12-18_1512IST-prePhase36A.dump` (SHA256 `300495e0…a8d197`, `.RESTORE.txt` alongside). Before that: 10:31 IST, prePhase35 |
+| Restore test | Passed 2026-12-18 15:15 IST: every table count + content check identical to production (34 migrations, Order 593, AuditLog 344, OutboundMessage 153) |
 | Restore note | Filter out Neon `pg_attver` lines (see the `.RESTORE.txt`) |
 | Rollback, Phase 35 | Additive nullable columns: code can be reverted without dropping them |
 | Rollback, Resend change | Code only: revert the commit |
+| Rollback, Phase 36A | Additive nullable columns + indexes: revert the commit; columns can stay |
 
-## Session handoff — 2026-12-18 ~12:00 IST
+## Session handoff — 2026-12-18 ~12:20 IST
 
 - **Completed:**
   - Phase 35 deployed and verified (10:36).
@@ -134,5 +138,20 @@ There are no WhatsApp activation approvals pending: both types are ON, by the ow
   - `e605cf3` (Phase 35), live 10:36 IST;
   - `a7e5c76` (Resend for old orders), pushed 11:42 IST, live on Render ~11:43 IST (owner confirmed).
 - **Production verified:** real Resend on a pre-go-live order (msg #145) → DELIVERED.
-- **Unfinished:** committing this file's latest update and the `ResendMessageDialog.tsx` lint fix (each needs a GO).
-- **Next step:** owner's GO for that docs/lint commit.
+- **Also pushed:** `16ee054` (this file, docs only); `28ceb9b` (Resend dialog lint fix, frontend only → Vercel redeploy; tsc, eslint 0 errors, vite build OK, D5 35/35).
+- **Unfinished:** confirm the Vercel deploy of `28ceb9b` is Ready and the Resend dialog opens normally.
+- **Next step:** none pending beyond that check.
+
+## Session handoff — 2026-12-18 ~13:10 IST (Phase 36A)
+
+- **Built, locally tested:** Phase 36A (see `PHASE36_TODO.md` section 10). Every order Excel/PDF download writes
+  one AuditLog row (module DOWNLOAD: who, role, IST time, filters, scope, rows, ₹ total, IP, device, outcome).
+  New Admin-only sidebar item **Developer** (Overview + Download History). Trash and Settings → WhatsApp
+  Messaging are unchanged.
+- **Migration:** `20261219120000_phase36a_audit_log_columns`, additive (8 nullable AuditLog columns + 3 indexes).
+- **Tests:** API 36/36 and browser 20/20, against a local copy of the production backup (`e_prod` → `p36a_prod`,
+  dropped afterwards). WhatsApp outbox unchanged during the run. tsc + eslint clean on all changed files
+  (the one eslint error in the repo is the old one in `CreateOrder.tsx`).
+- **Not done:** no commit, no push, no deploy (owner's separate approval). 36B–36E not started.
+- **After deploy, check:** whether the stored IP is the employee's (the left-most X-Forwarded-For through Vercel) or a proxy address.
+
