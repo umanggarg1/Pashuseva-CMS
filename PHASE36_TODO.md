@@ -1,6 +1,6 @@
 # Phase 36 — Developer Control Center (Overview / Proposal)
 
-**Status: 36A Deployed + Production Verified 2026-12-18 (commit `463580a`; section 10). 36B Deployed + Production Verified 2026-12-18, commit `77b98da` (section 11). 36C Deployed 2026-12-18 ~17:26–17:28 IST, commit `b7c5000` (section 12); waiting for the owner's in-app check. 36D–36E Planned, not approved.**
+**Status: 36A Deployed + Production Verified 2026-12-18 (commit `463580a`; section 10). 36B Deployed + Production Verified 2026-12-18, commit `77b98da` (section 11). 36C Deployed + Production Verified 2026-12-18, commit `b7c5000` (section 12). 36D–36E Planned, not approved.**
 Source: the owner's pasted "Developer Tab / Developer Control Center" proposal, checked against
 the code as it is at commit `28ceb9b`.
 
@@ -506,4 +506,13 @@ Test-side mistakes fixed (not app bugs):
 - The trailing space in "Vikas ".
 - Counting the "change password back" step.
 - The earlier suites' own DB setup and their order (API then browser on one copy).
+
+**Production Verified 17:32 IST:**
+- The owner's sign-in shows in Security & Login. It is row #353: Login SUCCESS, Administrator / Admin, IP 122.176.71.131 (the owner's own, as in 36A).
+- The row holds only the email, event and proxy chain. No SECURITY row contains password or hash text.
+- WhatsApp ON/ON, 153 messages, unchanged.
+
+The owner uses **Brave**, but it is shown as "Chrome". Brave deliberately sends exactly Chrome's User-Agent
+(privacy: it blends in with Chrome users), so nothing in the stored text can tell them apart. A possible later
+improvement (not approved) is to also store the browser's `Sec-CH-UA` brand list, which Chromium browsers send to HTTPS sites.
 

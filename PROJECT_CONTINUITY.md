@@ -87,7 +87,7 @@ safeguard passes: consent YES, a valid WhatsApp number, permission, not cancelle
 | 32 (change) | Staff Resend for pre-go-live orders | **Production Verified** 2026-12-18: real Resend msg #145 (dispatch, order created 14 Dec 09:52 IST, before go-live) → DELIVERED (owner + read-only check) | `a7e5c76` |
 | 36A | Developer section + order download history (Admin only) | **Production Verified** 2026-12-18 15:24 IST: owner's real Excel download (row #345: 517 rows, ₹7,00,120, all filters) shown in Developer. Stored IP = left-most X-Forwarded-For (client, then Vercel/AWS, then Render/Cloudflare); **owner confirmed it matches their own IP** | `463580a` |
 | 36B | Reports CSV + parcel summary PDF download history | **Production Verified** 2026-12-18 16:30 IST: owner's real downloads recorded. Parcel summary #348 (ORD-2026-000592); Sales CSV #350 (51 rows, ₹65,150), Customers #351 (5 rows), Payments #352 (3 rows, ₹3,100); all This Month, Admin, scope All, IP present, one record each. WhatsApp unchanged (153 msgs, switches ON) | `77b98da` |
-| 36C | Login & Security History (sign-ins ok/failed/denied, passwords, account / role / permission / team changes) in Developer → Security & Login | **Deployed** 2026-12-18 ~17:26–17:28 IST, no migration. Read-only check 17:30: unchanged data, WhatsApp ON/ON, 153 msgs. Waiting for the owner's sign-in check in Developer → Security & Login | `b7c5000` |
+| 36C | Login & Security History (sign-ins ok/failed/denied, passwords, account / role / permission / team changes) in Developer → Security & Login | **Production Verified** 2026-12-18 17:32 IST: the owner's sign-in (row #353, Admin, IP 122.176.71.131) shown in Security & Login. No password text in any row. WhatsApp ON/ON, 153 msgs. Deployed 17:26–17:28, no migration | `b7c5000` |
 
 `PHASE30_TODO.md` exists locally (untracked). It's left untouched on the owner's instruction.
 
@@ -109,7 +109,6 @@ safeguard passes: consent YES, a valid WhatsApp number, permission, not cancelle
 | Item | Waiting for |
 |---|---|
 | Phase 36A prerequisite: Neon storage check | **Done 2026-12-18:** Free plan, 0.17 GB of 1 GB used; compute 40.32 of 100 CU-hrs |
-| Phase 36C: owner signs in and checks Developer → Security & Login | Owner (deployed 17:26 IST) |
 | Fix 2 pre-existing 500-vs-400 issues (non-numeric order id; malformed JSON body) | Owner decision |
 | Commit + push the Resend-for-old-orders change | Owner GO |
 | Commit the local doc updates (`PHASE32_TODO.md`, this file) and the `ResendMessageDialog.tsx` lint fix | Owner GO |
@@ -200,5 +199,5 @@ There are no WhatsApp activation approvals pending: both types are ON, by the ow
 - Backup `pashuseva-full-2026-12-18_1724IST-prePhase36C.dump` (SHA256 `e6c22bef…ddaa2208`); restore identical on all 36 checks. Container and credentials removed.
 - `b7c5000` + docs `9a5508a`, `251c289` pushed 17:26:01 IST. Vercel live 17:26:28. Render restarted ~17:27:51 (no migration).
 - Read-only check 17:30 IST: nothing changed apart from the template `checkedAt` refresh time (normal on start). WhatsApp switches ON/ON, outbound 153.
-- Pending: the owner's in-app check (sign-in rows appear in Developer → Security & Login). 36D / 36E not approved; the 2 pre-existing 500-vs-400 issues still need an owner decision.
+- **Production Verified 17:32 IST:** owner's sign-in row #353 shown. Brave shows as "Chrome" (Brave sends Chrome's User-Agent on purpose). 36D / 36E not approved; the 2 pre-existing 500-vs-400 issues still need an owner decision.
 
