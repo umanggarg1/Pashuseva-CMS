@@ -23,14 +23,14 @@ Deployed · Production Verified · Blocked.
 | Project | PashuSeva CRM (operated by Akash Enterprises, Kanina, Haryana) |
 | Hosting | Backend: Render `pashuseva-cms-1` (runs `prisma migrate deploy` on start). Frontend: Vercel. DB: Neon PostgreSQL 18 |
 | **First production deployment (PERMANENT)** | **22 August 2026** (IST). Evidence: git commits that day. `68c281c` 13:01 "harden for deployment", `c63fa4f` 14:33 Vercel config, `cdf5338` 15:09 "…referenced by the deployed app", `e95af48` 22:23 "…in production". The exact go-live time isn't recorded; the owner can confirm it. |
-| Latest change | 2026-12-18 ~11:35 IST: Phase 32 change "staff Resend for pre-go-live orders", Built + Locally Tested, **not committed** |
-| Latest production deployment | 2026-12-18 10:36 IST: Phase 35, commit `e605cf3` (committed 10:34, migration finished 10:36 per `_prisma_migrations`) |
+| Latest change | 2026-12-18 11:42 IST: Phase 32 change "staff Resend for pre-go-live orders", commit `a7e5c76`, **pushed** (owner GO, staff paused). **Deployed ~11:43 IST** (Render "Deploy live", confirmed by the owner); backend healthy (32/32 health checks 11:43–11:51) |
+| Latest production deployment | **2026-12-18 ~11:43 IST: Phase 32 change (Resend for old orders), commit `a7e5c76`**, no migration. Before that: 10:36 IST, Phase 35, `e605cf3` |
 
 ## B. Current production state (read-only check 2026-12-18 11:33 IST)
 
 | Item | Value |
 |---|---|
-| Production commit | `e605cf3` (Phase 35), on `main`, pushed |
+| Production commit | `a7e5c76` (Phase 32 Resend change), on `main`; previous `e605cf3` (Phase 35) |
 | Migrations | 34 applied, 0 failed; last = `…_messaging_type_switches` |
 | Data | Customer 532 · Order 592 · Payment 186 |
 | `WHATSAPP_ENABLED` (Render) | true (master switch) |
@@ -70,10 +70,10 @@ Total outbound records: **144**.
   (Meta doesn't resend old reports). The owner can do a final check: a new test order should go
   Sent → Delivered → Read.
 
-**Rule for old orders (Phase 32 change, owner 2026-12-18):** for orders created before go-live,
+**Rule for old orders (Phase 32 change, owner 2026-12-18, **live since ~11:43 IST, `a7e5c76`**):** for orders created before go-live,
 automatic messages stay blocked. A staff **Resend** (a deliberate click) is allowed when every
 safeguard passes: consent YES, a valid WhatsApp number, permission, not cancelled/Trash, dispatched
-(for dispatch), the type switch on, cooldown/in-progress checks. This is **not deployed yet** (see D).
+(for dispatch), the type switch on, cooldown/in-progress checks.
 
 ## D. Development progress
 
@@ -84,7 +84,7 @@ safeguard passes: consent YES, a valid WhatsApp number, permission, not cancelle
 | 33 | Customer edits reach undispatched orders | Deployed | `d1bed20` |
 | 34 | Public privacy policy page | Deployed | `47e18fe` |
 | 35 | Admin on/off switches for confirmation / dispatch | **Production Verified** 2026-12-18 | `e605cf3` |
-| 32 (change) | Staff Resend for pre-go-live orders | **Locally Tested** (710/710 regression, 19/19 new), not committed | — |
+| 32 (change) | Staff Resend for pre-go-live orders | **Production Verified** 2026-12-18: real Resend msg #145 (dispatch, order created 14 Dec 09:52 IST, before go-live) → DELIVERED (owner + read-only check) | `a7e5c76` |
 
 `PHASE30_TODO.md` exists locally (untracked). It's left untouched on the owner's instruction.
 
@@ -94,7 +94,11 @@ safeguard passes: consent YES, a valid WhatsApp number, permission, not cancelle
   - New local test 19/19. Full regression on copies of the production backup: 710/710, 0 failures, 0 non-local
     requests (2026-12-18 11:39 IST). tsc + eslint clean.
   - Documented in `PHASE32_TODO.md` §22 (plus §7.1, §9.2, §13, Q16).
-- **Next exact action:** the owner's GO to commit and push it.
+- **Verified 2026-12-18 ~12:00 IST:** staff Resend msg #145 (dispatch) for a pre-go-live order was created 11:56 IST → DELIVERED.
+  Snapshot then: 153 outbound (DELIVERED 8, READ 3, SENT 18, SKIPPED 124), 29 status events.
+- **Next exact action:** none pending for Phase 32. Waiting on the owner's GO to commit this file's update and the `ResendMessageDialog.tsx` lint fix.
+- **Post-push check (read-only, 11:50 IST):** migrations 34 / 0 failed; switches unchanged (both ON); goLive unchanged;
+  outbound 144 (DELIVERED 1, READ 1, SENT 18, SKIPPED 124); status events 9; Customer 532 · Order 592 · Payment 186.
   On push, Render restarts the backend (no migration), so staff should pause for a few minutes.
 
 ## E. Pending approvals
@@ -118,13 +122,17 @@ There are no WhatsApp activation approvals pending: both types are ON, by the ow
 | Rollback, Phase 35 | Additive nullable columns: code can be reverted without dropping them |
 | Rollback, Resend change | Code only: revert the commit |
 
-## Session handoff — 2026-12-18 ~11:35 IST
+## Session handoff — 2026-12-18 ~12:00 IST
 
 - **Completed:**
   - Phase 35 deployed and verified (10:36).
   - Delivery reports fixed (App secret) and confirmed by a real "delivered" event (11:20).
-  - Resend-for-old-orders change built and documented.
+  - Resend-for-old-orders change built, tested and deployed.
+  - First READ receipt received (status events: 9 by 11:50).
 - **Tested:** new test 19/19; full local regression 710/710.
-- **Committed / pushed / deployed today:** Phase 35 only (`e605cf3`).
-- **Unfinished:** GO for the Resend change; the doc and lint-fix commit.
-- **Next step:** owner's GO to commit + push.
+- **Committed / pushed / deployed today:**
+  - `e605cf3` (Phase 35), live 10:36 IST;
+  - `a7e5c76` (Resend for old orders), pushed 11:42 IST, live on Render ~11:43 IST (owner confirmed).
+- **Production verified:** real Resend on a pre-go-live order (msg #145) → DELIVERED.
+- **Unfinished:** committing this file's latest update and the `ResendMessageDialog.tsx` lint fix (each needs a GO).
+- **Next step:** owner's GO for that docs/lint commit.
