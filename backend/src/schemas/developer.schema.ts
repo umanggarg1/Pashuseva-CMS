@@ -19,6 +19,41 @@ export const downloadHistoryQuerySchema = z.object({
 
 export type DownloadHistoryQuery = z.infer<typeof downloadHistoryQuerySchema>;
 
+// Phase 36C: Developer → Security & Login filters. userId = anyone involved
+// (who did it, or whose account it was).
+export const SECURITY_EVENT_FILTERS = [
+  'LOGIN',
+  'PASSWORD_CHANGED',
+  'PASSWORD_RESET',
+  'PASSWORD_RESET_REQUESTED',
+  'ACCOUNT_CREATED',
+  'ACCOUNT_EDITED',
+  'ACCOUNT_APPROVED',
+  'ACCOUNT_REJECTED',
+  'ACCOUNT_SUSPENDED',
+  'ACCOUNT_REACTIVATED',
+  'STATUS_CHANGED',
+  'ROLE_CHANGED',
+  'PERMISSIONS_CHANGED',
+  'TEAM_ADDED',
+  'TEAM_REMOVED',
+  'ACCOUNT_DELETED',
+  'ACCOUNT_RESTORED',
+  'ACCOUNT_PURGED',
+] as const;
+
+export const securityHistoryQuerySchema = z.object({
+  from: z.coerce.date().optional(),
+  to: z.coerce.date().optional(),
+  userId: z.coerce.number().int().positive().optional(),
+  event: z.enum(['all', 'LOGINS', 'PASSWORDS', 'ACCOUNTS', ...SECURITY_EVENT_FILTERS]).default('all'),
+  result: z.enum(['all', 'SUCCESS', 'FAILED', 'DENIED']).default('all'),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(25),
+});
+
+export type SecurityHistoryQuery = z.infer<typeof securityHistoryQuerySchema>;
+
 // Phase 36B: the Reports page makes its CSV files in the browser, then reports
 // the download here (POST /api/reports/download-log). Strict and bounded: only
 // these fields are stored, never the file's contents. Anything that could not

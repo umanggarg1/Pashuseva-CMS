@@ -49,7 +49,7 @@ export function effectiveCustomerScope(user: Pick<ActingUser, 'role' | 'customer
 }
 
 const MAX_TEXT = 300;
-const clip = (v: unknown): string | null => {
+export const clip = (v: unknown): string | null => {
   if (typeof v !== 'string') return null;
   const t = v.trim();
   return t === '' ? null : t.slice(0, MAX_TEXT);
@@ -71,7 +71,7 @@ export function requestedFilters(query: Request['query']) {
 // proxy address. The left-most X-Forwarded-For entry is the employee (confirmed in
 // production 2026-12-18: client → Vercel/AWS → Render/Cloudflare → internal).
 // The whole chain is kept in meta for checking.
-function clientIp(req: Request): { ip: string | null; forwardedFor: string | null } {
+export function clientIp(req: Request): { ip: string | null; forwardedFor: string | null } {
   const xff = req.headers['x-forwarded-for'];
   const chain = clip(Array.isArray(xff) ? xff.join(', ') : xff);
   const first = chain?.split(',')[0]?.trim();

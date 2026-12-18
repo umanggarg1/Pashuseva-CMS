@@ -13,5 +13,7 @@ router.use(authenticate, requireRole('ADMIN'));
 router.get('/overview', asyncHandler(developerController.overview));
 router.get('/downloads', asyncHandler(developerController.downloads));
 router.get('/downloads/employees', asyncHandler(developerController.downloadEmployees));
+router.get('/security', asyncHandler(developerController.security));
+router.get('/security/people', asyncHandler(developerController.securityPeople));
 
 export default router;

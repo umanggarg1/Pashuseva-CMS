@@ -1,6 +1,6 @@
 # Phase 36 — Developer Control Center (Overview / Proposal)
 
-**Status: 36A Deployed + Production Verified 2026-12-18 (commit `463580a`; section 10). 36B Deployed + Production Verified 2026-12-18, commit `77b98da` (section 11). 36C–36E Planned, not approved.**
+**Status: 36A Deployed + Production Verified 2026-12-18 (commit `463580a`; section 10). 36B Deployed + Production Verified 2026-12-18, commit `77b98da` (section 11). 36C approved 2026-12-18, deploying after backup `…1724IST-prePhase36C.dump` (section 12). 36D–36E Planned, not approved.**
 Source: the owner's pasted "Developer Tab / Developer Control Center" proposal, checked against
 the code as it is at commit `28ceb9b`.
 
@@ -409,3 +409,85 @@ Highlights:
    `/orders/:id` route. Fix: validate the id → 400.
 2. A malformed JSON request body gives 500 instead of 400 on every POST route (`errorHandler` doesn't map
    `express.json` parse errors). Fix: map `entity.parse.failed` → 400.
+
+## 12. Phase 36C: completion record (2026-12-18), Login & Security History
+
+**Status: Approved for production by the owner 2026-12-18.** Backup first: `pashuseva-full-2026-12-18_1724IST-prePhase36C.dump`
+(SHA256 `e6c22bef…ddaa2208`). The restore test was identical to production on all 36 checks.
+**No migration:** it uses the 36A AuditLog columns (`module`, `targetUserId`, `result`, `ip`, `userAgent`,
+`actorName`, `actorRole`). WhatsApp code untouched. Kept separate from the 2 pre-existing 500-vs-400 fixes (section 11).
+
+### What is recorded (AuditLog, `module = 'SECURITY'`)
+
+| Event | Results | Who / which account | Details kept |
+|---|---|---|---|
+| Sign-in | Success; Failed (no account with this email, wrong password); Denied (account in Trash, deactivated, suspended, rejected) | Success: the user. Failed/Denied: nobody signed in; the account if the email exists | The email typed (lower-case) and the reason |
+| Password changed (signed in) | Success; Failed (current password wrong) | The user | — |
+| Password reset requested (forgot password) | Success (account exists); Failed (no account) | Nobody signed in; the account | The email typed |
+| Password reset by link | Success; Failed (link invalid / expired) | The account owner | — |
+| Account created | Success; Denied | The Admin / Manager; the new account | Name, email, role, Manager |
+| Name / email edited | Success; Denied | Editor; account | Each changed field: from → to |
+| Approved / rejected | Success; Denied | Admin; account | Role asked for, role given, permissions, data scopes / status |
+| Suspended / reactivated / activated-deactivated | Success; Denied | Admin / Manager; account | Status from → to |
+| Role changed | Success | Admin; account | Role from → to |
+| Permissions changed | Success; Denied (e.g. a Manager trying to grant WhatsApp messaging) | Editor; account | Permissions added, removed; data scope from → to |
+| Added to / removed from a Manager's team | Success | Admin; Employee | Manager |
+
+Every row also has the date and time, the IP (left-most X-Forwarded-For, as in 36A), the proxy chain, the device and the browser.
+
+Rules:
+- **Never recorded:** passwords (typed or new), reset-link tokens, password hashes. Tested by searching the whole log.
+- **Never blocks:** a failed log write is only a server warning. Sign-in, password and account changes go ahead
+  (tested with the database refusing SECURITY rows).
+- **Responses unchanged:** a wrong password and an unknown email still give the identical 401 message (no email
+  probing). Forgot password still answers the same either way.
+- **Denied** = the server refused an account change for lack of authority (403 in the action). Validation
+  refusals (400 / 404, e.g. "not pending") change nothing and are not recorded.
+- **Not recorded, by design:**
+  - sign-out (plan);
+  - signups (the approval is recorded);
+  - requests refused by the route's role check before the action (a Manager on an Admin-only route, an Employee
+    on /users);
+  - sign-in attempts over the rate limit (5 per 15 min per IP). These are refused before the sign-in code, and
+    keeping them out bounds how much a flood can write.
+- **Account deletions before 36C:** the existing Trash rows ("Deleted / Restored / Permanently Deleted
+  Employee / Manager") are shown in the same history. They have no IP or device, and their writes are
+  unchanged. The Trash detail page history is unchanged (36C rows don't use `meta.userId`).
+
+### Files
+
+| Part | Files |
+|---|---|
+| Security log service (events, `recordSecurity`, `withSecurityLog`, account snapshot without the hash) | `backend/src/services/securityLog.service.ts` (new); `downloadLog.service.ts` now exports `clientIp` / `clip` |
+| Sign-in reasons (same status and message as before) and password events | `backend/src/services/auth.service.ts`, `controllers/auth.controller.ts` |
+| Account / role / permission / team changes | `backend/src/controllers/user.controller.ts` (services unchanged) |
+| Admin-only read API: `GET /api/developer/security` (from, to, person, event or group, result, page, pageSize ≤ 100), `GET /api/developer/security/people`, overview counts | `developer.service.ts`, `developer.controller.ts`, `routes/api/developer.ts`, `schemas/developer.schema.ts` |
+| Developer → **Security & Login** tab: date presets, Person / Event / Result filters, 25 per page, details dialog; Overview cards for sign-ins today, failed sign-ins (7 days) and account changes (7 days) | `frontend/src/pages/developer/SecurityHistory.tsx`, `components/developer/SecurityTable.tsx`, `SecurityDetailsDialog.tsx`, `FilterSelect.tsx` (shared with Download History), `lib/developer.ts`, `DeveloperLayout.tsx`, `DeveloperOverview.tsx`, `App.tsx` |
+
+Size: a few rows per staff sign-in / change; a typical day well under 100 rows (about 0.5 KB each).
+Retention stays as decided: 2 years (cleanup job in 36E).
+
+### Tests (local only: fresh Docker copies of the `e_prod` production-backup restore, dropped afterwards)
+
+| Suite | Result |
+|---|---|
+| **New:** 36C API: sign-ins 20, passwords 10, account changes 18, denied 6, Developer API 36 (access, every filter, groups, older rows, person, dates, paging, invalid filters → 400, overview), never blocks 5, separation from downloads / Trash 7, WhatsApp 1 | **103 / 103** |
+| **New:** 36C browser: sign-in screen unchanged 3, Overview cards 3, Security & Login page 20 (IST time, rows, filters, details, older rows, empty state, paging, Download History still fine), access (Manager / Employee: no link, no access) 4, mobile 2 | **32 / 32** |
+| Regression: 36A API / 36A browser | 36 / 36 · 20 / 20 |
+| Regression: 36B API / 36B browser | 26 / 26 · 18 / 18 |
+| Regression: 36B extended API / browser | 92 / 92 · 39 / 39 |
+
+tsc (both sides), vite build and eslint on all changed files are clean. No invisible characters. No requests outside localhost.
+WhatsApp messages, statuses and switches identical before and after.
+
+Found and fixed during testing:
+- older Trash rows don't store the actor's role, so the dialog said "(No role at the time)". It is now left out.
+- empty "Permissions removed" lists are hidden.
+
+Test-side mistakes fixed (not app bugs):
+- Akash has All/All data scope, so he may act on any account. The test now limits him to his team for the Denied checks.
+- PostgreSQL JSON key order.
+- The trailing space in "Vikas ".
+- Counting the "change password back" step.
+- The earlier suites' own DB setup and their order (API then browser on one copy).
+

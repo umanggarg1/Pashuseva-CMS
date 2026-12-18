@@ -42,6 +42,17 @@ export default function DeveloperOverview() {
         <Stat label="Downloads, last 7 days" value={d?.downloads.last7Days} hint="Successful, including today" />
         <Stat label="Failed or denied, last 7 days" value={d?.downloads.failedOrDenied7Days} hint="Errors and attempts without permission" />
       </div>
+      {/* Phase 36C */}
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Stat label="Sign-ins today" value={d?.security.loginsToday} hint="Successful sign-ins (IST)" />
+        <Stat label="Failed sign-ins, last 7 days" value={d?.security.failedLogins7Days} hint="Wrong password, unknown email or blocked account" />
+        <Stat label="Account changes, last 7 days" value={d?.security.accountChanges7Days} hint="Created, approved, suspended, role or permission changes" />
+      </div>
+      <div className="text-right">
+        <Link to="/developer/security" className="text-sm text-primary hover:underline">
+          Security & Login history
+        </Link>
+      </div>
       <div className="flex items-center justify-between">
         <h2 className="text-base font-semibold">Latest downloads</h2>
         <Link to="/developer/downloads" className="text-sm text-primary hover:underline">

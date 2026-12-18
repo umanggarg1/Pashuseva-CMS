@@ -1,3 +1,5 @@
+import { PERMISSION_MODULES } from './permissions';
+
 // Phase 36A (PHASE36_TODO.md): types and helpers for the Admin-only Developer section.
 // All times are stored in UTC and shown in IST (Asia/Kolkata, no daylight saving).
 
@@ -42,6 +44,8 @@ export interface DownloadListResponse {
 
 export interface DeveloperOverview {
   downloads: { today: number; last7Days: number; failedOrDenied7Days: number };
+  // Phase 36C
+  security: { loginsToday: number; failedLogins7Days: number; accountChanges7Days: number };
   recent: DownloadRow[];
 }
 
@@ -239,4 +243,201 @@ export function formatBytes(bytes: number | null): string | null {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+// ── Phase 36C: Security & Login history ─────────────────────────────────────
+
+
+export type SecurityEvent =
+  | 'LOGIN'
+  | 'PASSWORD_CHANGED'
+  | 'PASSWORD_RESET'
+  | 'PASSWORD_RESET_REQUESTED'
+  | 'ACCOUNT_CREATED'
+  | 'ACCOUNT_EDITED'
+  | 'ACCOUNT_APPROVED'
+  | 'ACCOUNT_REJECTED'
+  | 'ACCOUNT_SUSPENDED'
+  | 'ACCOUNT_REACTIVATED'
+  | 'STATUS_CHANGED'
+  | 'ROLE_CHANGED'
+  | 'PERMISSIONS_CHANGED'
+  | 'TEAM_ADDED'
+  | 'TEAM_REMOVED'
+  | 'ACCOUNT_DELETED'
+  | 'ACCOUNT_RESTORED'
+  | 'ACCOUNT_PURGED';
+
+export interface SecurityRow {
+  id: number;
+  createdAt: string;
+  event: SecurityEvent | null;
+  action: string;
+  result: DownloadResult | null;
+  reason: string | null;
+  userId: number | null;
+  actorName: string | null;
+  actorRole: string | null;
+  currentName: string | null;
+  targetUserId: number | null;
+  targetName: string | null;
+  targetEmail: string | null;
+  targetRole: string | null;
+  targetDeleted: boolean;
+  // The email typed on the sign-in / forgot-password form.
+  email: string | null;
+  details: Record<string, unknown> | null;
+  error: string | null;
+  ip: string | null;
+  forwardedFor: string | null;
+  userAgent: string | null;
+  device: string | null;
+  // Account deletions recorded before 36C (no IP or device).
+  beforeHistory: boolean;
+}
+
+export interface SecurityListResponse {
+  data: SecurityRow[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export const EVENT_LABEL: Record<SecurityEvent, string> = {
+  LOGIN: 'Sign-in',
+  PASSWORD_CHANGED: 'Password changed',
+  PASSWORD_RESET: 'Password reset by link',
+  PASSWORD_RESET_REQUESTED: 'Password reset requested',
+  ACCOUNT_CREATED: 'Account created',
+  ACCOUNT_EDITED: 'Name / email edited',
+  ACCOUNT_APPROVED: 'Account approved',
+  ACCOUNT_REJECTED: 'Account rejected',
+  ACCOUNT_SUSPENDED: 'Account suspended',
+  ACCOUNT_REACTIVATED: 'Account reactivated',
+  STATUS_CHANGED: 'Activated / deactivated',
+  ROLE_CHANGED: 'Role changed',
+  PERMISSIONS_CHANGED: 'Permissions changed',
+  TEAM_ADDED: 'Added to a Manager’s team',
+  TEAM_REMOVED: 'Removed from a Manager’s team',
+  ACCOUNT_DELETED: 'Moved to Trash',
+  ACCOUNT_RESTORED: 'Restored from Trash',
+  ACCOUNT_PURGED: 'Permanently deleted',
+};
+
+// The Event filter: three groups, then every single event.
+export const EVENT_FILTER_OPTIONS: { value: string; label: string }[] = [
+  { value: 'all', label: 'All events' },
+  { value: 'LOGINS', label: 'Sign-ins' },
+  { value: 'PASSWORDS', label: 'Passwords' },
+  { value: 'ACCOUNTS', label: 'Account & permission changes' },
+  ...(Object.keys(EVENT_LABEL) as SecurityEvent[])
+    .filter((e) => e !== 'LOGIN')
+    .map((e) => ({ value: e, label: `· ${EVENT_LABEL[e]}` })),
+];
+
+export const REASON_LABEL: Record<string, string> = {
+  UNKNOWN_EMAIL: 'No account with this email',
+  WRONG_PASSWORD: 'Wrong password',
+  ACCOUNT_DELETED: 'Account is in Trash',
+  ACCOUNT_INACTIVE: 'Account is deactivated',
+  ACCOUNT_SUSPENDED: 'Account is suspended',
+  ACCOUNT_REJECTED: 'Account was rejected',
+  WRONG_CURRENT_PASSWORD: 'Current password was wrong',
+  INVALID_RESET_LINK: 'Reset link invalid or expired',
+  NO_PERMISSION: 'Not allowed for this user',
+};
+
+export function eventName(row: SecurityRow): string {
+  return row.event ? EVENT_LABEL[row.event] : row.action;
+}
+
+const PERMISSION_LABEL: Record<string, string> = Object.fromEntries(
+  PERMISSION_MODULES.flatMap((m) => m.permissions.map((p) => [p.value, `${m.label}: ${p.label}`]))
+);
+const EXTRA_PERMISSION_LABEL: Record<string, string> = {
+  'employee:manage-permissions': 'Employees: Manage permissions',
+  'message:manage': 'WhatsApp: Manage messaging',
+  'message:resend': 'WhatsApp: Resend',
+};
+export const permissionLabel = (p: string) => PERMISSION_LABEL[p] ?? EXTRA_PERMISSION_LABEL[p] ?? p;
+
+const DETAIL_LABEL: Record<string, string> = {
+  name: 'Name',
+  email: 'Email',
+  role: 'Role',
+  requestedRole: 'Role asked for',
+  status: 'Status',
+  customerDataScope: 'Customer data scope',
+  orderDataScope: 'Order data scope',
+  permissions: 'Permissions given',
+  added: 'Permissions added',
+  removed: 'Permissions removed',
+  managerName: 'Manager',
+  trashUntil: 'In Trash until',
+  why: 'Reason',
+};
+
+const ENUM_LABEL: Record<string, string> = {
+  ADMIN: 'Admin',
+  MANAGER: 'Manager',
+  EMPLOYEE: 'Employee',
+  ACTIVE: 'Active',
+  PENDING: 'Pending',
+  INACTIVE: 'Inactive',
+  SUSPENDED: 'Suspended',
+  REJECTED: 'Rejected',
+  ALL: 'All',
+  ASSIGNED: 'Assigned only',
+};
+
+function detailValue(key: string, v: unknown): string {
+  if (v === null || v === undefined || v === '') return key.endsWith('DataScope') ? 'Default' : 'None';
+  if (Array.isArray(v)) {
+    if (v.length === 0) return 'None';
+    return v.map((p) => (key === 'permissions' || key === 'added' || key === 'removed' ? permissionLabel(String(p)) : String(p))).join(', ');
+  }
+  if (key === 'trashUntil' && typeof v === 'string') return formatIst(v);
+  if (typeof v === 'string') return ENUM_LABEL[v] ?? v;
+  return String(v);
+}
+
+// What changed, as label/value pairs ({ from, to } becomes "from → to").
+export function securityDetailItems(row: SecurityRow): { label: string; value: string }[] {
+  const d = row.details;
+  if (!d) return [];
+  const items: { label: string; value: string }[] = [];
+  for (const [key, v] of Object.entries(d)) {
+    if (key === 'managerId' && d.managerName) continue;
+    // An empty added / removed list says nothing.
+    if ((key === 'added' || key === 'removed') && Array.isArray(v) && v.length === 0) continue;
+    const label = DETAIL_LABEL[key] ?? (key === 'managerId' ? 'Manager id' : key);
+    if (v && typeof v === 'object' && !Array.isArray(v) && 'from' in v && 'to' in v) {
+      const c = v as { from: unknown; to: unknown };
+      items.push({ label, value: `${detailValue(key, c.from)} → ${detailValue(key, c.to)}` });
+    } else {
+      items.push({ label, value: detailValue(key, v) });
+    }
+  }
+  return items;
+}
+
+// One line for the table.
+export function securitySummary(row: SecurityRow): string {
+  if (row.reason) return REASON_LABEL[row.reason] ?? row.reason;
+  const items = securityDetailItems(row);
+  if (items.length === 0) {
+    if (row.event === 'ACCOUNT_EDITED' || row.event === 'PERMISSIONS_CHANGED') return 'No change';
+    return '';
+  }
+  return items
+    .slice(0, 2)
+    .map((i) => `${i.label}: ${i.value}`)
+    .join(' · ') + (items.length > 2 ? ' …' : '');
+}
+
+// "Done by" for the table: the signed-in user, else the email typed on the form.
+export function actorText(r: SecurityRow): { name: string; sub: string } {
+  if (r.actorName) return { name: r.actorName, sub: r.actorRole ? roleLabel(r.actorRole) : '' };
+  if (r.email) return { name: r.email, sub: 'Email typed' };
+  return { name: 'Unknown', sub: r.beforeHistory ? 'Automatic' : 'Not signed in' };
 }

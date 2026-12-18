@@ -7,6 +7,7 @@ import { signAuthToken } from '../utils/jwt';
 import { HttpError } from '../utils/httpError';
 import { logger } from '../logger';
 import type { SignupInput } from '../schemas/auth.schema';
+import { LoginRejected } from './securityLog.service';
 
 const SALT_ROUNDS = 12;
 const RESET_TOKEN_TTL_MS = 60 * 60 * 1000; // 1 hour
@@ -53,11 +54,13 @@ export const authService = {
   },
 
   async login(email: string, password: string) {
+    // Phase 36C: LoginRejected is an HttpError with the same status and message as
+    // before; its reason only goes to the Developer security log.
     const user = await userRepository.findByEmail(email);
-    if (!user) throw new HttpError(401, 'Invalid email or password');
+    if (!user) throw new LoginRejected(401, 'Invalid email or password', 'UNKNOWN_EMAIL');
 
     const validPassword = await bcrypt.compare(password, user.passwordHash);
-    if (!validPassword) throw new HttpError(401, 'Invalid email or password');
+    if (!validPassword) throw new LoginRejected(401, 'Invalid email or password', 'WRONG_PASSWORD', user.id);
 
     // A trashed account (Phase 3 addendum) must never log in, regardless of
     // `status` — deletion is orthogonal to status by design (an ACTIVE employee can
@@ -66,14 +69,19 @@ export const authService = {
     // filter deletedAt (signup/login both need to see the email is still taken), so
     // the check has to happen here instead.
     if (user.deletedAt) {
-      throw new HttpError(403, 'This account is not active. Contact an administrator.');
+      throw new LoginRejected(403, 'This account is not active. Contact an administrator.', 'ACCOUNT_DELETED', user.id);
     }
 
     // A PENDING account can log in — it just sees a "waiting for approval" screen
     // instead of the app, per Phase 15. Every other non-ACTIVE status (SUSPENDED,
     // INACTIVE, REJECTED) is still fully blocked here, same as before.
     if (user.status !== 'ACTIVE' && user.status !== 'PENDING') {
-      throw new HttpError(403, 'This account is not active. Contact an administrator.');
+      throw new LoginRejected(
+        403,
+        'This account is not active. Contact an administrator.',
+        user.status === 'SUSPENDED' ? 'ACCOUNT_SUSPENDED' : user.status === 'REJECTED' ? 'ACCOUNT_REJECTED' : 'ACCOUNT_INACTIVE',
+        user.id
+      );
     }
 
     await userRepository.updateLastLogin(user.id);
@@ -94,11 +102,13 @@ export const authService = {
     return { ...sanitizeUser(user), permissions };
   },
 
-  async forgotPassword(email: string) {
+  // Returns the account id (or null) for the security log only; the response is
+  // the same either way.
+  async forgotPassword(email: string): Promise<number | null> {
     const user = await userRepository.findByEmail(email);
     // Always behave the same way whether or not the account exists, to avoid leaking
     // which emails are registered.
-    if (!user) return;
+    if (!user) return null;
 
     const rawToken = crypto.randomBytes(32).toString('hex');
     await passwordResetRepository.create({
@@ -110,9 +120,11 @@ export const authService = {
     // No email delivery yet — log the reset link for local development instead of
     // sending anything, and never return the raw token via the API response.
     logger.info(`Password reset requested for ${email}. Dev-only token: ${rawToken}`);
+    return user.id;
   },
 
-  async resetPassword(rawToken: string, newPassword: string) {
+  // Returns whose password was reset (for the security log).
+  async resetPassword(rawToken: string, newPassword: string): Promise<number> {
     const tokenHash = hashToken(rawToken);
     const resetToken = await passwordResetRepository.findValidByTokenHash(tokenHash);
     if (!resetToken) throw new HttpError(400, 'Invalid or expired reset token');
@@ -120,6 +132,7 @@ export const authService = {
     const passwordHash = await bcrypt.hash(newPassword, SALT_ROUNDS);
     await userRepository.updatePasswordHash(resetToken.userId, passwordHash);
     await passwordResetRepository.markUsed(resetToken.id);
+    return resetToken.userId;
   },
 
   async changePassword(userId: number, currentPassword: string, newPassword: string) {

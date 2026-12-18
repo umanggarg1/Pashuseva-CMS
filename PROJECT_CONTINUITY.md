@@ -87,6 +87,7 @@ safeguard passes: consent YES, a valid WhatsApp number, permission, not cancelle
 | 32 (change) | Staff Resend for pre-go-live orders | **Production Verified** 2026-12-18: real Resend msg #145 (dispatch, order created 14 Dec 09:52 IST, before go-live) → DELIVERED (owner + read-only check) | `a7e5c76` |
 | 36A | Developer section + order download history (Admin only) | **Production Verified** 2026-12-18 15:24 IST: owner's real Excel download (row #345: 517 rows, ₹7,00,120, all filters) shown in Developer. Stored IP = left-most X-Forwarded-For (client, then Vercel/AWS, then Render/Cloudflare); **owner confirmed it matches their own IP** | `463580a` |
 | 36B | Reports CSV + parcel summary PDF download history | **Production Verified** 2026-12-18 16:30 IST: owner's real downloads recorded. Parcel summary #348 (ORD-2026-000592); Sales CSV #350 (51 rows, ₹65,150), Customers #351 (5 rows), Payments #352 (3 rows, ₹3,100); all This Month, Admin, scope All, IP present, one record each. WhatsApp unchanged (153 msgs, switches ON) | `77b98da` |
+| 36C | Login & Security History (sign-ins ok/failed/denied, passwords, account / role / permission / team changes) in Developer → Security & Login | **Built + tested locally 2026-12-18, NOT committed or deployed.** No migration. 36C 103/103 API + 32/32 browser; 36A/36B regression 231/231. Waiting for owner GO | — |
 
 `PHASE30_TODO.md` exists locally (untracked). It's left untouched on the owner's instruction.
 
@@ -108,6 +109,7 @@ safeguard passes: consent YES, a valid WhatsApp number, permission, not cancelle
 | Item | Waiting for |
 |---|---|
 | Phase 36A prerequisite: Neon storage check | **Done 2026-12-18:** Free plan, 0.17 GB of 1 GB used; compute 40.32 of 100 CU-hrs |
+| Phase 36C: backup, then commit + push (with local doc commits `9a5508a`, `251c289`) | **GO given 2026-12-18; backup done 17:24 IST** |
 | Fix 2 pre-existing 500-vs-400 issues (non-numeric order id; malformed JSON body) | Owner decision |
 | Commit + push the Resend-for-old-orders change | Owner GO |
 | Commit the local doc updates (`PHASE32_TODO.md`, this file) and the `ResendMessageDialog.tsx` lint fix | Owner GO |
@@ -120,13 +122,14 @@ There are no WhatsApp activation approvals pending: both types are ON, by the ow
 
 | Item | Value |
 |---|---|
-| Latest backup | 2026-12-18 16:06 IST, before Phase 36B: `D:\pashuseva\backups\pashuseva-full-2026-12-18_1606IST-prePhase36B.dump` (SHA256 `f08d7eb3…46deb6f`, `.RESTORE.txt` alongside). Before that: 15:12 IST prePhase36A |
+| Latest backup | 2026-12-18 17:24 IST, before Phase 36C: `D:\pashuseva\backups\pashuseva-full-2026-12-18_1724IST-prePhase36C.dump` (SHA256 `e6c22bef…ddaa2208`, `.RESTORE.txt` alongside; restore identical to production). Before that: 16:06 IST prePhase36B, 15:12 IST prePhase36A |
 | Restore test | Passed 2026-12-18 ~16:08 IST: every table count + content check identical to production (35 migrations, Order 593, AuditLog 345, OutboundMessage 153) |
 | Restore note | Filter out Neon `pg_attver` lines (see the `.RESTORE.txt`) |
 | Rollback, Phase 35 | Additive nullable columns: code can be reverted without dropping them |
 | Rollback, Resend change | Code only: revert the commit |
 | Rollback, Phase 36A | Additive nullable columns + indexes: revert the commit; columns can stay |
 | Rollback, Phase 36B | Code only (no migration): revert the commit |
+| Rollback, Phase 36C | Code only (no migration): revert the commit. Its SECURITY rows can stay (they are only read by Developer) |
 
 ## Session handoff — 2026-12-18 ~12:20 IST
 
@@ -180,4 +183,15 @@ There are no WhatsApp activation approvals pending: both types are ON, by the ow
   - Order 593 · Customer 532 · Payment 186.
 - **Production Verified 16:30 IST:** parcel summary #348 + Sales/Customers/Payments CSV #350–352 recorded correctly. 36C–36E not approved.
   The 2 pre-existing 500-vs-400 issues need an owner decision.
+
+## Session handoff — 2026-12-18 ~17:30 IST (Phase 36C built, not deployed)
+
+- 36C code is in the working tree, **uncommitted**. Local doc commits `9a5508a` and `251c289` are still unpushed.
+- Record: `PHASE36_TODO.md` section 12.
+- Tests on fresh local copies of the production backup:
+  - 36C API 103/103, browser 32/32;
+  - regression: 36A 36/36 + 20/20; 36B 26/26 + 18/18; 36B extended 92/92 + 39/39.
+  - Test DBs dropped afterwards.
+- Next: on the owner's GO, take a backup, commit, push. Then the owner signs in (and tries one wrong password) and checks Developer → Security & Login.
+- Not bundled: the 2 pre-existing 500-vs-400 fixes (owner decision). 36D / 36E not approved.
 

@@ -5,11 +5,11 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import EmptyState from '@/components/EmptyState';
 import ErrorState from '@/components/ErrorState';
 import DownloadTable from '@/components/developer/DownloadTable';
 import DownloadDetailsDialog from '@/components/developer/DownloadDetailsDialog';
+import FilterSelect from '@/components/developer/FilterSelect';
 import { apiFetch } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import {
@@ -35,38 +35,6 @@ interface Filters {
   result: string;
 }
 const NO_FILTERS: Filters = { userId: 'all', source: 'all', format: 'all', scope: 'all', result: 'all' };
-
-function FilterSelect({
-  id,
-  label,
-  value,
-  onChange,
-  options,
-}: {
-  id: string;
-  label: string;
-  value: string;
-  onChange: (v: string) => void;
-  options: { value: string; label: string }[];
-}) {
-  return (
-    <div className="space-y-1">
-      <Label htmlFor={id}>{label}</Label>
-      <Select value={value} onValueChange={onChange}>
-        <SelectTrigger id={id} className="w-full">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {options.map((o) => (
-            <SelectItem key={o.value} value={o.value}>
-              {o.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </div>
-  );
-}
 
 export default function DownloadHistory() {
   const [preset, setPreset] = useState<DatePreset>('last7Days');
