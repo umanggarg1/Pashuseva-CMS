@@ -23,8 +23,8 @@ Deployed · Production Verified · Blocked.
 | Project | PashuSeva CRM (operated by Akash Enterprises, Kanina, Haryana) |
 | Hosting | Backend: Render `pashuseva-cms-1` (runs `prisma migrate deploy` on start). Frontend: Vercel. DB: Neon PostgreSQL 18 |
 | **First production deployment (PERMANENT)** | **22 August 2026** (IST). Evidence: git commits that day. `68c281c` 13:01 "harden for deployment", `c63fa4f` 14:33 Vercel config, `cdf5338` 15:09 "…referenced by the deployed app", `e95af48` 22:23 "…in production". The exact go-live time isn't recorded; the owner can confirm it. |
-| Latest change | 2026-12-18 ~13:10 IST: Phase 36A built and locally tested, **not committed** (owner GO needed). Last commit: 2026-12-18 ~12:20 IST: commit `28ceb9b` (Resend dialog lint fix, frontend only, Vercel), pushed with the owner's GO. Before that: `a7e5c76` Resend for pre-go-live orders, live ~11:43 IST, Production Verified |
-| Latest production deployment | **2026-12-18 ~11:43 IST: Phase 32 change (Resend for old orders), commit `a7e5c76`**, no migration. Before that: 10:36 IST, Phase 35, `e605cf3` |
+| Latest change | 2026-12-18 15:14 IST: commit `463580a` (Phase 36A, Developer section + order download history), pushed with the owner's GO |
+| Latest production deployment | **2026-12-18 ~15:16 IST: Phase 36A, commit `463580a`, WITH migration** `20261219120000_phase36a_audit_log_columns`. Before that: ~12:20 IST `28ceb9b` (frontend), ~11:43 IST `a7e5c76` |
 
 ## B. Current production state (read-only check 2026-12-18 11:33 IST)
 
@@ -85,7 +85,7 @@ safeguard passes: consent YES, a valid WhatsApp number, permission, not cancelle
 | 34 | Public privacy policy page | Deployed | `47e18fe` |
 | 35 | Admin on/off switches for confirmation / dispatch | **Production Verified** 2026-12-18 | `e605cf3` |
 | 32 (change) | Staff Resend for pre-go-live orders | **Production Verified** 2026-12-18: real Resend msg #145 (dispatch, order created 14 Dec 09:52 IST, before go-live) → DELIVERED (owner + read-only check) | `a7e5c76` |
-| 36A | Developer section + order download history (Admin only) | **Locally Tested** 2026-12-18 (API 36/36, browser 20/20 on a local copy of the production backup). Not committed, not deployed: waits for owner GO. Has a migration (additive) | none yet |
+| 36A | Developer section + order download history (Admin only) | **Deployed** 2026-12-18 ~15:16 IST (read-only check: 35 migrations / 0 failed, 8 columns + 3 indexes present). Awaiting owner's in-app check | `463580a` |
 
 `PHASE30_TODO.md` exists locally (untracked). It's left untouched on the owner's instruction.
 
@@ -106,7 +106,7 @@ safeguard passes: consent YES, a valid WhatsApp number, permission, not cancelle
 
 | Item | Waiting for |
 |---|---|
-| Phase 36A: commit + push + deploy (has a migration; Render runs it on start) | Owner GO (separate approval required) |
+| Phase 36A production check: owner downloads one order Excel, then sees it in Developer → Download History; is the IP their own? | Owner |
 | Phase 36A prerequisite: Neon storage check | **Done 2026-12-18:** Free plan, 0.17 GB of 1 GB used; compute 40.32 of 100 CU-hrs |
 | Commit + push the Resend-for-old-orders change | Owner GO |
 | Commit the local doc updates (`PHASE32_TODO.md`, this file) and the `ResendMessageDialog.tsx` lint fix | Owner GO |
@@ -155,3 +155,14 @@ There are no WhatsApp activation approvals pending: both types are ON, by the ow
 - **Not done:** no commit, no push, no deploy (owner's separate approval). 36B–36E not started.
 - **After deploy, check:** whether the stored IP is the employee's (the left-most X-Forwarded-For through Vercel) or a proxy address.
 
+## Session handoff — 2026-12-18 ~15:20 IST (Phase 36A deployed)
+
+- Backup before deploy: `pashuseva-full-2026-12-18_1512IST-prePhase36A.dump`; restore test identical to production.
+- `463580a` pushed 15:14 IST. Render (backend + migration) and Vercel (frontend) live by ~15:16 IST.
+  Proof: `/api/developer/overview` changed 404 → 401, and the live bundle references the Developer chunks.
+- Read-only check ~15:17 IST:
+  - 35 migrations / 0 failed; AuditLog has the 8 new columns + 3 indexes; 344 rows, 0 download rows yet.
+  - WhatsApp switches both ON (unchanged). Outbound 153 (SENT 18, DELIVERED 8, READ 3, SKIPPED 124), unchanged.
+  - Order 593, Customer 532, Payment 186.
+- **Next:** the owner does one real order download, then checks it in Developer → Download History (settings,
+  time, and whether the IP is their own or a Vercel address). 36B–36E not approved.

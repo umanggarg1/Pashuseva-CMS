@@ -1,6 +1,6 @@
 # Phase 36 — Developer Control Center (Overview / Proposal)
 
-**Status: 36A Built + Locally Tested 2026-12-18 (not committed or deployed; see section 10). 36B–36E Planned.**
+**Status: 36A Deployed 2026-12-18 ~15:16 IST (commit `463580a`; see section 10). 36B–36E Planned, not approved.**
 Source: the owner's pasted "Developer Tab / Developer Control Center" proposal, checked against
 the code as it is at commit `28ceb9b`.
 
@@ -241,7 +241,8 @@ Needs attention. Options:
 
 ## 10. Phase 36A: completion record (2026-12-18)
 
-**Status: Built + Locally Tested. Not committed, not deployed** (deploy needs the owner's separate approval).
+**Status: Deployed** 2026-12-18 ~15:16 IST, commit `463580a`, after backup `pashuseva-full-2026-12-18_1512IST-prePhase36A.dump`.
+Production read-only check passed (35 migrations / 0 failed; WhatsApp unchanged). Waiting for the owner's in-app check.
 36B–36E not started.
 
 ### What was built
