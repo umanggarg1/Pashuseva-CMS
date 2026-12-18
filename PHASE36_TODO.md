@@ -1,6 +1,6 @@
 # Phase 36 — Developer Control Center (Overview / Proposal)
 
-**Status: 36A Deployed + Production Verified 2026-12-18 (commit `463580a`; section 10). 36B Deployed + Production Verified 2026-12-18, commit `77b98da` (section 11). 36C approved 2026-12-18, deploying after backup `…1724IST-prePhase36C.dump` (section 12). 36D–36E Planned, not approved.**
+**Status: 36A Deployed + Production Verified 2026-12-18 (commit `463580a`; section 10). 36B Deployed + Production Verified 2026-12-18, commit `77b98da` (section 11). 36C Deployed 2026-12-18 ~17:26–17:28 IST, commit `b7c5000` (section 12); waiting for the owner's in-app check. 36D–36E Planned, not approved.**
 Source: the owner's pasted "Developer Tab / Developer Control Center" proposal, checked against
 the code as it is at commit `28ceb9b`.
 
@@ -414,6 +414,22 @@ Highlights:
 
 **Status: Approved for production by the owner 2026-12-18.** Backup first: `pashuseva-full-2026-12-18_1724IST-prePhase36C.dump`
 (SHA256 `e6c22bef…ddaa2208`). The restore test was identical to production on all 36 checks.
+
+**Deployed** 2026-12-18:
+- Commit `b7c5000` pushed 17:26:01 IST, together with doc commits `9a5508a` and `251c289`.
+- Vercel was live at 17:26:28: the bundle has the `SecurityHistory` page.
+- Render restarted ~17:27:51: the startup template refresh time shows it. No migration.
+
+Read-only check 17:30 IST, the same as before the push:
+- 35 migrations / 0 failed;
+- Order 593, Customer 532, Payment 186, User 48;
+- AuditLog: 344 older rows + 8 DOWNLOAD rows, max id 352;
+- WhatsApp switches ON/ON, not paused;
+- outbound 153, max id 153: DELIVERED 9, READ 5, SENT 15, SKIPPED 124;
+- 20 templates, all APPROVED. Only their `checkedAt` changed, from the normal refresh on every backend start (Phase 32).
+
+No SECURITY rows yet: nobody had signed in since the deploy. Next: the owner signs in (and optionally types one wrong password),
+then opens Developer → Security & Login.
 **No migration:** it uses the 36A AuditLog columns (`module`, `targetUserId`, `result`, `ip`, `userAgent`,
 `actorName`, `actorRole`). WhatsApp code untouched. Kept separate from the 2 pre-existing 500-vs-400 fixes (section 11).
 
