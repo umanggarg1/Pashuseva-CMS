@@ -85,7 +85,7 @@ safeguard passes: consent YES, a valid WhatsApp number, permission, not cancelle
 | 34 | Public privacy policy page | Deployed | `47e18fe` |
 | 35 | Admin on/off switches for confirmation / dispatch | **Production Verified** 2026-12-18 | `e605cf3` |
 | 32 (change) | Staff Resend for pre-go-live orders | **Production Verified** 2026-12-18: real Resend msg #145 (dispatch, order created 14 Dec 09:52 IST, before go-live) → DELIVERED (owner + read-only check) | `a7e5c76` |
-| 36A | Developer section + order download history (Admin only) | **Production Verified** 2026-12-18 15:24 IST: owner's real Excel download (row #345: 517 rows, ₹7,00,120, all filters) shown in Developer. Stored IP = left-most X-Forwarded-For (client, then Vercel/AWS, then Render/Cloudflare), owner to confirm it is theirs | `463580a` |
+| 36A | Developer section + order download history (Admin only) | **Production Verified** 2026-12-18 15:24 IST: owner's real Excel download (row #345: 517 rows, ₹7,00,120, all filters) shown in Developer. Stored IP = left-most X-Forwarded-For (client, then Vercel/AWS, then Render/Cloudflare); **owner confirmed it matches their own IP** | `463580a` |
 
 `PHASE30_TODO.md` exists locally (untracked). It's left untouched on the owner's instruction.
 
@@ -106,7 +106,6 @@ safeguard passes: consent YES, a valid WhatsApp number, permission, not cancelle
 
 | Item | Waiting for |
 |---|---|
-| Phase 36A: confirm the recorded IP (122.176.x.x) is the owner's own address | Owner |
 | Phase 36A prerequisite: Neon storage check | **Done 2026-12-18:** Free plan, 0.17 GB of 1 GB used; compute 40.32 of 100 CU-hrs |
 | Commit + push the Resend-for-old-orders change | Owner GO |
 | Commit the local doc updates (`PHASE32_TODO.md`, this file) and the `ResendMessageDialog.tsx` lint fix | Owner GO |

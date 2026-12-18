@@ -242,7 +242,8 @@ Needs attention. Options:
 ## 10. Phase 36A: completion record (2026-12-18)
 
 **Status: Deployed** 2026-12-18 ~15:16 IST, commit `463580a`, after backup `pashuseva-full-2026-12-18_1512IST-prePhase36A.dump`.
-Production read-only check passed (35 migrations / 0 failed; WhatsApp unchanged). Waiting for the owner's in-app check.
+Production read-only check passed (35 migrations / 0 failed; WhatsApp unchanged). **Production Verified:** the owner's
+real download appeared in Developer and the recorded IP matches theirs.
 36B–36E not started.
 
 ### What was built
@@ -299,7 +300,9 @@ Each row records:
 - ~~Owner: check the Neon DB size and storage limit~~ **Done 2026-12-18 (owner, Neon console):** Free plan, 1 GB storage
   per project; storage used 0.17 GB (17%), history 0 GB; compute 40.32 of 100 CU-hrs; network 0.11 GB. 36A adds
   under 2 MB a year, so there's plenty of headroom.
-- **After deploy:** check that the stored IP is the employee's address. The app stores the left-most
+- ~~After deploy: check the stored IP~~ **Done 2026-12-18:** production row #345 stored the client IP (the left-most
+  `X-Forwarded-For` entry; the chain is client → Vercel/AWS → Render/Cloudflare → internal). The owner confirmed it
+  matches their own IP. Original note: The app stores the left-most
   `X-Forwarded-For` entry and keeps the whole chain in the details as "Proxy chain". That chain depends on
   how Vercel's `/api` rewrite forwards the client address, so it can't be tested locally.
 - Downloads made before the deploy were never recorded, so the history starts at deploy time.
