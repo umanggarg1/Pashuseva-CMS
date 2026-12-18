@@ -550,8 +550,10 @@ What does **not** trigger:
     the A4 production migration and go-live) are already SKIPPED "WhatsApp
     disabled". Once `goLiveAt` is set, they're older than it, so they stay ineligible
     for any later message too.
-  - **Manual Resend:** blocked for ineligible orders ("Order created before WhatsApp
-    go-live"), so no retroactive message can be sent by hand either.
+  - **Manual Resend:** ~~blocked for ineligible orders~~. **Changed by the owner
+    2026-12-18 (§22):** a Resend is a deliberate staff click, so it **is allowed** for
+    orders created before go-live. It is blocked only while `goLiveAt` is not set
+    ("WhatsApp messages have not gone live yet"). Automatic messages are unchanged.
 - Checked at enqueue **and** again in the pre-send checks (§9.2), like every other
   eligibility rule.
 - **Nothing about existing orders changes:** no order, delivery status, tracking or
@@ -648,7 +650,9 @@ RETURNING *;
    first attempt, **every retry** and **every manual resend**. Example: consent YES →
    order created, message queued → staff set NO → worker claims it → re-check → SKIPPED.
 4. Eligibility, all read fresh:
-   - **go-live (Q16):** `order.createdAt >= MessagingState.goLiveAt` (unset → ineligible) (§7.1)
+   - **go-live (Q16):** `order.createdAt >= MessagingState.goLiveAt` (unset → ineligible) (§7.1).
+     Since 2026-12-18 (§22), a Resend row (`RESEND:…`) skips only the order-date part;
+     `goLiveAt` must still be set.
    - recipient: phone row `toPhoneId` exists, **belongs to `customerId`**, is still
      `isWhatsapp`, and still normalizes to `toPhone` (§6, §19.1)
    - **customer** not in Trash (`deletedAt`) and not purged (`purgedAt`)
@@ -799,7 +803,8 @@ Backoff for TEMPORARY: 1 min → 5 min → 15 min → 1 h. After `maxAttempts` (
   - the customer's WhatsApp consent is NO
   - the number is invalid
   - for dispatch: the order isn't dispatched / has been cancelled
-  - the order was created before WhatsApp go-live (Q16, §7.1)
+  - ~~the order was created before WhatsApp go-live (Q16, §7.1)~~. Removed 2026-12-18 (§22):
+    now blocked only while WhatsApp has not gone live at all
   - an UNKNOWN exists that isn't resolved yet ("resolve the unknown message first", Admin only)
 - A DELIVERED/READ original **can** be resent, but the dialog warns "Customer already
   received this".
@@ -862,7 +867,7 @@ Only `.env.example` gets placeholders.
 | Q4 | Default language | **English** (switch per customer to Hindi via the "WhatsApp Message Language" dropdown) |
 | Q13 | Names in Hindi messages | **Customer names and product names are never translated or transliterated**; they stay exactly as stored (English) in both languages. Quantities/units/order numbers/amounts are unchanged too. **Frozen** |
 | Q14 | Consent default for new customers | **YES preselected**; staff can switch to NO; existing customers → YES via the backfill (Q3) |
-| Q16 | Orders created before go-live | **NO (user, 2026-11-24).** Orders created before go-live never get an automatic WhatsApp message, even if dispatched after go-live. Only orders created **after** go-live are eligible. Existing records never trigger retroactive messages. Existing orders and their dispatch history stay unchanged; this is a **notification rule, not a data rule**. Normal consent, phone and pre-send checks still apply to eligible new orders. Go-live definition and enforcement: §7.1 |
+| Q16 | Orders created before go-live | **NO (user, 2026-11-24).** Orders created before go-live never get an automatic WhatsApp message, even if dispatched after go-live. Only orders created **after** go-live are eligible. Existing records never trigger retroactive messages. Existing orders and their dispatch history stay unchanged; this is a **notification rule, not a data rule**. Normal consent, phone and pre-send checks still apply to eligible new orders. Go-live definition and enforcement: §7.1. **Amended by the owner 2026-12-18:** a staff Resend (a deliberate click) is allowed for these orders (§22); automatic messages stay NO. |
 | Q15 | Staff visibility | Post-save toast with order and WhatsApp outcomes shown separately + the WhatsApp messages card on Order Details with status explanations (§0.1) |
 | Q5 | Re-dispatch after an Admin/Manager correction | **No automatic second message**; use Resend |
 | Q6 | Hindi template not approved | **Fall back to English** |
@@ -1170,7 +1175,15 @@ applied** and must contain no `DROP`, `ALTER … DROP`, `RENAME` or `TRUNCATE`.
       71 terms it handled; the data scope is unchanged.
     - Create Order UI tests now search by the full 10-digit number: 19/19.
 
-- [ ] A6. **Built + tested locally (owner GO 2026-11-27); NOT committed or deployed.**
+- [x] A6. **DEPLOYED 2026-11-27 (commit dfe3fb5), verified read-only.**
+  - **Deploy incident:** the first Render attempt hit P1002. Migrations were going
+    through Neon's pooler because Render had no `DIRECT_URL`; a retry's advisory lock
+    was left on pooled connection 1115; the deploy then failed on a port-scan timeout,
+    while the old version kept serving.
+  - Fix, approved by the owner: `pg_terminate_backend(1115)` once; the owner set
+    `DIRECT_URL` (direct host) in Render and redeployed → live.
+  - After: lock free, 32 applied / 0 failed, no purge since the push.
+  (Original status: built + tested locally, owner GO 2026-11-27.)
   `services/messaging/purge.ts` `scrubCustomerMessagingData`, called first inside
   `customerRepository.permanentDelete`'s transaction (Admin purge and the daily
   expiry sweep both use it). No migration.
@@ -1948,6 +1961,20 @@ applied** and must contain no `DROP`, `ALTER … DROP`, `RENAME` or `TRUNCATE`.
       24/24.
 
 ### E. Mandatory tests before production (local Docker PG + dry-run, plus a fake-Meta stub server for error responses)
+- **E-series LOCAL RUN 2026-11-27 (owner GO): all items except E21 pass** on copies of the 27 Nov production
+  backup.
+  - Results: every existing suite, the new E-gaps 38/38, and E32a parcel label 5/5 (old production code vs
+    current, every active order).
+  - Safety: 0 non-local requests.
+  - Clearing the 6 failures: the Docker clock was fixed, so B8/C4 passed unchanged; 2 outdated test
+    expectations were updated (C2/C3, D2).
+  - The `ResendMessageDialog.tsx` lint error is fixed (uncommitted); the pre-existing `CreateOrder.tsx`
+    lint error is left as is.
+  - Report: `D:\pashuseva\backups\phase32-verification\E-series-2026-11-27\E_SERIES_LOCAL_REPORT.md`.
+  - **E21 DONE 2026-11-29 (owner GO):** 4/4 real messages via Meta's test number to the owner's own number
+    (confirmation + dispatch × EN/HI), run locally. The owner confirmed receipt and content. Credentials were
+    deleted afterwards. Delivery/read webhooks are to be checked live at go-live.
+  - **E-series COMPLETE.**
 - [ ] E1. Create an order twice with the same idempotency key → one order, one confirmation
 - [ ] E2. Double-click Create Order / slow network → one order
 - [ ] E3. Timeout **after** the fake Meta accepted → UNKNOWN, no automatic retry; a later webhook with `biz_opaque_callback_data` → reconciled to SENT/DELIVERED
@@ -2324,3 +2351,44 @@ refuse messages, or agree but have no WhatsApp.
 The stored skip-reason text is "No valid WhatsApp number" (`SKIP_REASONS.NO_NUMBER`
 in `message.service.ts`); "NO_VALID_WHATSAPP_NUMBER" in the recommendation refers to
 the same reason.
+
+## 22. Change (owner, 2026-12-18): staff Resend allowed for orders created before go-live
+
+**Owner's words:** "it is good that message is not goin but if i click resend and want to send , then i can" /
+"Resend (a deliberate click by staff) only when it is clicked , add this in phase 32 only".
+
+**Rule:**
+- **Automatic messages are unchanged (Q16).** An order created before go-live (14 Dec 2026, 10:04 pm IST)
+  gets no automatic confirmation or dispatch message, even if it is dispatched later. It still shows
+  SKIPPED "Order created before WhatsApp go-live".
+- **Staff Resend is now allowed for these orders.** It only happens when a staff member with
+  `message:resend` opens Resend, picks a reason and confirms.
+- **Every other rule still applies:**
+  - consent YES (re-checked at send time);
+  - a valid WhatsApp number;
+  - the order is not cancelled, in Trash or purged;
+  - for dispatch, the order is dispatched;
+  - the Admin on/off switch for that message type (Phase 35) is on;
+  - cooldown, in-progress and unknown checks;
+  - `WHATSAPP_ENABLED`.
+- Resend is still blocked while WhatsApp has never gone live (`goLiveAt` not set): "WhatsApp messages have
+  not gone live yet".
+
+**Code (backend only, no migration):**
+- `services/messaging/resend.service.ts`: the Resend preview no longer blocks on the order date, only on
+  `goLiveAt` not being set.
+- `services/messaging/dispatcher.ts` `eligibility()`: the pre-send order-date check is skipped only for
+  rows whose `eventKey` starts with `RESEND:`. Automatic rows of an old order are still SKIPPED by the
+  worker, even if one is forced to QUEUED.
+- `message.service.ts` `decide()` (automatic messages) is unchanged.
+
+**Local tests (2026-12-18, copies of the production backup, dry-run, 0 non-local requests):**
+- New `pgl_resend_tests`: **19/19** (old orders: Resend sends; automatic stays blocked; consent NO, no number,
+  cancelled, Trash, not dispatched and type switched off all block it; consent → NO while queued → not sent; an
+  earlier delivered row is unchanged by a new Resend; no delivery report → stays SENT).
+- Full regression, every existing suite: **710/710 checks pass, 0 failures**, 0 non-local requests.
+  - B8 51, C4 14, C7 29, A6 32, OC 28 + 6, search 17, regression 70, C6 41, D1 37, D2 19, D3 35, D4 31, D5 35, D5x 6,
+    D6 68, D6b 14, D7 37, D8 27, E-gaps 38, dispatch switch 18, Phase 35 36, new 19.
+  - tsc and eslint clean. No migration.
+
+**Release:** not committed yet; needs the owner's GO. Backend-only, so Render restarts with no migration.

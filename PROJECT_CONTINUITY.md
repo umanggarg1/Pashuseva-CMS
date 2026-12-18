@@ -1,0 +1,130 @@
+# PashuSeva CRM — Project Continuity
+
+The single source of truth for where the project stands. **Update it after every meaningful
+milestone and every production deployment.** Each phase's full detail stays in its own
+`PHASE<N>_TODO.md`; `phases.md` is the master spec.
+
+Rules for this file:
+- Never change the **first production deployment date**.
+- Always update the **latest change** and **latest deployment** dates (IST, real time).
+- Record only what has evidence: a commit hash, a log line, a production read-only query or the
+  owner's confirmation. Mark anything else as "not confirmed".
+- Never reset or rewrite message history. The counts below are snapshots with a timestamp.
+
+Status words: Planned · In Development · Built · Locally Tested · Committed · Pushed · Deploying ·
+Deployed · Production Verified · Blocked.
+
+---
+
+## A. Project identity
+
+| Item | Value |
+|---|---|
+| Project | PashuSeva CRM (operated by Akash Enterprises, Kanina, Haryana) |
+| Hosting | Backend: Render `pashuseva-cms-1` (runs `prisma migrate deploy` on start). Frontend: Vercel. DB: Neon PostgreSQL 18 |
+| **First production deployment (PERMANENT)** | **22 August 2026** (IST). Evidence: git commits that day. `68c281c` 13:01 "harden for deployment", `c63fa4f` 14:33 Vercel config, `cdf5338` 15:09 "…referenced by the deployed app", `e95af48` 22:23 "…in production". The exact go-live time isn't recorded; the owner can confirm it. |
+| Latest change | 2026-12-18 ~11:35 IST: Phase 32 change "staff Resend for pre-go-live orders", Built + Locally Tested, **not committed** |
+| Latest production deployment | 2026-12-18 10:36 IST: Phase 35, commit `e605cf3` (committed 10:34, migration finished 10:36 per `_prisma_migrations`) |
+
+## B. Current production state (read-only check 2026-12-18 11:33 IST)
+
+| Item | Value |
+|---|---|
+| Production commit | `e605cf3` (Phase 35), on `main`, pushed |
+| Migrations | 34 applied, 0 failed; last = `…_messaging_type_switches` |
+| Data | Customer 532 · Order 592 · Payment 186 |
+| `WHATSAPP_ENABLED` (Render) | true (master switch) |
+| WhatsApp go-live (`goLiveAt`) | **2026-12-14 22:04:31 IST**, set once, never moves |
+| Order confirmation (Admin switch) | **ON**: set in Admin 2026-12-18 10:40 IST (switched off and back on, audited) |
+| Dispatch notification (Admin switch) | **ON**: set in Admin 2026-12-18 10:41 IST. The DB value wins over Render `WHATSAPP_SEND_DISPATCH` (still false there, no effect) |
+| Paused | No |
+| Customer consent (not in Trash) | YES 31 · NO 461 |
+| Meta | WABA 100380989632926, phone number ID 102059609462045, app "Pashuseva" (published), system-user token "CRM App" (never expires). Templates for confirmation + dispatch are approved/Active (owner, 2026-12-14 and 2026-12-18) |
+| Languages | As frozen in `PHASE32_TODO.md` §4.3 |
+| Webhook | `https://pashuseva-cms-1.onrender.com/api/webhooks/whatsapp`, field `messages`, WABA subscribed to the app (`subscribed_apps` checked 2026-12-18) |
+| Privacy policy | `/privacy-policy` live (Phase 34) |
+
+## C. WhatsApp message history (snapshot 2026-12-18 11:33 IST, read-only)
+
+Total outbound records: **144**.
+
+| Type | Trigger | Status | Count |
+|---|---|---|---|
+| Order confirmation | automatic | DELIVERED | 1 |
+| Order confirmation | automatic | SENT (accepted by Meta) | 18 |
+| Order confirmation | automatic | SKIPPED | 54 |
+| Order confirmation | **Resend** (staff) | SENT | 1 (msg #127, 2026-12-14 22:37 IST) |
+| Dispatch notification | automatic | SKIPPED | 70 |
+
+- Totals: Sent (Meta accepted) 19 + Delivered 1 = **20 accepted by Meta** · Read **0** · Failed **0** ·
+  Skipped **124** · Waiting (queued/retry) **0**.
+- Skip reasons: "WhatsApp disabled" 123;
+  "Order created before WhatsApp go-live" 1 (msg #144, dispatch, 2026-12-18 11:23 IST).
+- First message accepted by Meta: 2026-12-14 22:07 IST. Latest: 2026-12-18 08:20 IST.
+- No dispatch notification has been sent yet (switched on at 10:41 today; none dispatched since
+  then for an eligible order).
+- **Delivery reports:** before 2026-12-18 every Meta webhook was rejected ("invalid or missing
+  signature") because Render had the wrong App secret. The owner saved the real 32-character secret;
+  live 11:19 IST. Since then **3 status events** have been received; msg #143 was marked **delivered at
+  11:20:52 IST**. Reports therefore now reach the CRM. Messages sent before the fix stay "Sent"
+  (Meta doesn't resend old reports). The owner can do a final check: a new test order should go
+  Sent → Delivered → Read.
+
+**Rule for old orders (Phase 32 change, owner 2026-12-18):** for orders created before go-live,
+automatic messages stay blocked. A staff **Resend** (a deliberate click) is allowed when every
+safeguard passes: consent YES, a valid WhatsApp number, permission, not cancelled/Trash, dispatched
+(for dispatch), the type switch on, cooldown/in-progress checks. This is **not deployed yet** (see D).
+
+## D. Development progress
+
+| Phase | Scope | Status | Commit |
+|---|---|---|---|
+| 1–31 | Core CRM (see each `PHASE*_TODO.md`) | Deployed | various |
+| 32 | WhatsApp confirmation + dispatch messages | **Production Verified** (go-live 2026-12-14) | `9b71b56` last code commit, plus earlier |
+| 33 | Customer edits reach undispatched orders | Deployed | `d1bed20` |
+| 34 | Public privacy policy page | Deployed | `47e18fe` |
+| 35 | Admin on/off switches for confirmation / dispatch | **Production Verified** 2026-12-18 | `e605cf3` |
+| 32 (change) | Staff Resend for pre-go-live orders | **Locally Tested** (710/710 regression, 19/19 new), not committed | — |
+
+`PHASE30_TODO.md` exists locally (untracked). It's left untouched on the owner's instruction.
+
+- **Last completed task:** Phase 35 deployed and verified; delivery-report fault found and fixed (App secret).
+- **In progress:** Phase 32 change "Resend for pre-go-live orders".
+  - Files: `backend/src/services/messaging/resend.service.ts` and `dispatcher.ts`. Backend only, no migration.
+  - New local test 19/19. Full regression on copies of the production backup: 710/710, 0 failures, 0 non-local
+    requests (2026-12-18 11:39 IST). tsc + eslint clean.
+  - Documented in `PHASE32_TODO.md` §22 (plus §7.1, §9.2, §13, Q16).
+- **Next exact action:** the owner's GO to commit and push it.
+  On push, Render restarts the backend (no migration), so staff should pause for a few minutes.
+
+## E. Pending approvals
+
+| Item | Waiting for |
+|---|---|
+| Commit + push the Resend-for-old-orders change | Owner GO |
+| Commit the local doc updates (`PHASE32_TODO.md`, this file) and the `ResendMessageDialog.tsx` lint fix | Owner GO |
+| Remove `WHATSAPP_SEND_DISPATCH` from Render (optional, no effect now) | Owner GO |
+| Delete the old claude.ai privacy-policy artifact (optional) | Owner |
+
+There are no WhatsApp activation approvals pending: both types are ON, by the owner, in Admin.
+
+## F. Backup and recovery
+
+| Item | Value |
+|---|---|
+| Latest backup | 2026-12-18 10:31 IST, before Phase 35: `D:\pashuseva\backups\pashuseva-full-2026-12-18_1031IST-prePhase35.dump` (SHA256 `8de6c245…5e158`, `.RESTORE.txt` alongside) |
+| Restore test | Passed: 29/29 tables identical; Phase 35 migration applied cleanly to the restored copy |
+| Restore note | Filter out Neon `pg_attver` lines (see the `.RESTORE.txt`) |
+| Rollback, Phase 35 | Additive nullable columns: code can be reverted without dropping them |
+| Rollback, Resend change | Code only: revert the commit |
+
+## Session handoff — 2026-12-18 ~11:35 IST
+
+- **Completed:**
+  - Phase 35 deployed and verified (10:36).
+  - Delivery reports fixed (App secret) and confirmed by a real "delivered" event (11:20).
+  - Resend-for-old-orders change built and documented.
+- **Tested:** new test 19/19; full local regression 710/710.
+- **Committed / pushed / deployed today:** Phase 35 only (`e605cf3`).
+- **Unfinished:** GO for the Resend change; the doc and lint-fix commit.
+- **Next step:** owner's GO to commit + push.

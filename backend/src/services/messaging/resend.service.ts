@@ -162,7 +162,10 @@ async function buildPreview(orderId: number, type: MessageTypeParam, opts: { ski
   let blockedReason: string | null = null;
   if (!config.whatsapp.enabled) blockedReason = 'WhatsApp sending is turned off';
   else if (!typeSwitchedOn(state, dbType)) blockedReason = type === 'dispatched' ? 'Dispatch WhatsApp messages are switched off' : 'Order confirmation WhatsApp messages are switched off';
-  else if (!state?.goLiveAt || order.createdAt < state.goLiveAt) blockedReason = 'This order was created before WhatsApp go-live — no WhatsApp messages for it';
+  // Owner 2026-12-18 (Phase 32): a Resend is a deliberate staff click, so it is allowed for
+  // orders created before go-live too (automatic messages still never go to those orders).
+  // Consent YES and every other check below still apply.
+  else if (!state?.goLiveAt) blockedReason = 'WhatsApp messages have not gone live yet';
   else if (order.orderStatus === 'CANCELLED') blockedReason = 'The order is cancelled';
   else if (type === 'dispatched' && !DISPATCHED_STATES.includes(order.deliveryStatus)) blockedReason = 'The order has not been dispatched';
   else if (!customer || customer.deletedAt || customer.purgedAt) blockedReason = 'The customer is in Trash';

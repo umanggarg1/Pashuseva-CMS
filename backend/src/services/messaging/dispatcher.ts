@@ -161,7 +161,10 @@ async function eligibility(m: Msg): Promise<string | null> {
     });
     if (!order || order.deletedAt || order.purgedAt) return SKIP_REASONS.ORDER_TRASHED;
     const state = await prisma.messagingState.findUnique({ where: { id: 1 }, select: { goLiveAt: true } });
-    if (!state?.goLiveAt || order.createdAt < state.goLiveAt) return SKIP_REASONS.BEFORE_GO_LIVE;
+    if (!state?.goLiveAt) return SKIP_REASONS.BEFORE_GO_LIVE;
+    // Automatic messages: never for orders created before go-live (Q16). A staff Resend
+    // (eventKey RESEND:…) is a deliberate click and may be sent for those orders too.
+    if (order.createdAt < state.goLiveAt && !m.eventKey.startsWith('RESEND:')) return SKIP_REASONS.BEFORE_GO_LIVE;
     if (order.orderStatus === 'CANCELLED') return SKIP_REASONS.ORDER_CANCELLED;
     if (m.type === 'ORDER_DISPATCHED' && !DISPATCHED_STATES.includes(order.deliveryStatus)) return SKIP_REASONS.NOT_DISPATCHED;
   }
