@@ -92,6 +92,11 @@ How it works (no extra clicks for staff):
 - A System Information panel: git commit, build time, latest migration name, WhatsApp on/off, DB size.
   Cheap to build because it is read-only.
 - Retention cleanup (section 5) inside the existing daily in-process job (the same one that purges Trash).
+- **Show Brave (and similar browsers) by name** (owner: keep in docs, don't build yet, 2026-12-18).
+  - Brave sends Chrome's exact User-Agent, so the Developer pages show it as "Chrome".
+  - Fix: also store the browser's `Sec-CH-UA` brand list on download and security rows, and prefer it when
+    naming the browser.
+  - Firefox and Safari don't send that list, so the User-Agent stays the fallback. It only helps new rows.
 
 ### Don't need (skip or defer, with reasons)
 
@@ -513,6 +518,5 @@ Test-side mistakes fixed (not app bugs):
 - WhatsApp ON/ON, 153 messages, unchanged.
 
 The owner uses **Brave**, but it is shown as "Chrome". Brave deliberately sends exactly Chrome's User-Agent
-(privacy: it blends in with Chrome users), so nothing in the stored text can tell them apart. A possible later
-improvement (not approved) is to also store the browser's `Sec-CH-UA` brand list, which Chromium browsers send to HTTPS sites.
+(privacy: it blends in with Chrome users), so nothing in the stored text can tell them apart. A later improvement, **kept in docs only on the owner's instruction, not to be built now** (section 3, "Useful later"), is to also store the browser's `Sec-CH-UA` brand list, which Chromium browsers send to HTTPS sites.
 

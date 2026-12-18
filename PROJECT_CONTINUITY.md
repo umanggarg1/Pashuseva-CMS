@@ -109,6 +109,7 @@ safeguard passes: consent YES, a valid WhatsApp number, permission, not cancelle
 | Item | Waiting for |
 |---|---|
 | Phase 36A prerequisite: Neon storage check | **Done 2026-12-18:** Free plan, 0.17 GB of 1 GB used; compute 40.32 of 100 CU-hrs |
+| Show Brave by name (store `Sec-CH-UA` brands; see `PHASE36_TODO.md` section 3) | Idea only: kept in docs, **not to be built now** (owner, 2026-12-18) |
 | Fix 2 pre-existing 500-vs-400 issues (non-numeric order id; malformed JSON body) | Owner decision |
 | Commit + push the Resend-for-old-orders change | Owner GO |
 | Commit the local doc updates (`PHASE32_TODO.md`, this file) and the `ResendMessageDialog.tsx` lint fix | Owner GO |
