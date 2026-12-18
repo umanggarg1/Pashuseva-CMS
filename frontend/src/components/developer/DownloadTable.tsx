@@ -1,17 +1,8 @@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import {
-  type DownloadRow,
-  dateRangeText,
-  filterText,
-  formatIst,
-  formatRupees,
-  FORMAT_LABEL,
-  roleLabel,
-  SCOPE_LABEL,
-} from '@/lib/developer';
+import { type DownloadRow, downloadName, formatIst, formatRupees, roleLabel, settingsItems } from '@/lib/developer';
 import ResultBadge from './ResultBadge';
 
-// Phase 36A: one line per order download. Clicking a row opens its full details.
+// Phase 36A/36B: one line per download (orders, reports CSV, parcel summary). Clicking a row opens its full details.
 export default function DownloadTable({ rows, onOpen }: { rows: DownloadRow[]; onOpen: (row: DownloadRow) => void }) {
   return (
     <div className="overflow-x-auto rounded-md border">
@@ -20,7 +11,7 @@ export default function DownloadTable({ rows, onOpen }: { rows: DownloadRow[]; o
           <TableRow>
             <TableHead>Employee</TableHead>
             <TableHead>Date & time</TableHead>
-            <TableHead>File</TableHead>
+            <TableHead>Download</TableHead>
             <TableHead>Settings used</TableHead>
             <TableHead className="text-right">Rows</TableHead>
             <TableHead className="text-right">Amount</TableHead>
@@ -29,7 +20,7 @@ export default function DownloadTable({ rows, onOpen }: { rows: DownloadRow[]; o
         </TableHeader>
         <TableBody>
           {rows.map((r) => {
-            const f = filterText(r.filters);
+            const [first, ...rest] = settingsItems(r);
             return (
               <TableRow
                 key={r.id}
@@ -48,13 +39,16 @@ export default function DownloadTable({ rows, onOpen }: { rows: DownloadRow[]; o
                   <div className="text-xs text-muted-foreground">{roleLabel(r.actorRole)}</div>
                 </TableCell>
                 <TableCell className="whitespace-nowrap">{formatIst(r.createdAt)}</TableCell>
-                <TableCell>{r.format ? FORMAT_LABEL[r.format] : '—'}</TableCell>
+                <TableCell className="whitespace-nowrap">{downloadName(r)}</TableCell>
                 <TableCell className="min-w-[14rem] text-xs">
-                  <div>Date: {dateRangeText(r.filters)}</div>
-                  <div className="text-muted-foreground">
-                    Payment: {f.payment} · District: {f.district} · Delivery: {f.delivery} · Scope:{' '}
-                    {r.dataScope ? SCOPE_LABEL[r.dataScope] : '—'}
-                  </div>
+                  {first && (
+                    <div>
+                      {first.label}: {first.value}
+                    </div>
+                  )}
+                  {rest.length > 0 && (
+                    <div className="text-muted-foreground">{rest.map((i) => `${i.label}: ${i.value}`).join(' · ')}</div>
+                  )}
                 </TableCell>
                 <TableCell className="text-right">{r.rowCount ?? '—'}</TableCell>
                 <TableCell className="whitespace-nowrap text-right">{formatRupees(r.totalAmount) ?? '—'}</TableCell>

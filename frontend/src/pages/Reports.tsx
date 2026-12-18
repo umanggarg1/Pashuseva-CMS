@@ -25,6 +25,7 @@ import ErrorState from '@/components/ErrorState';
 import Sparkline from '@/components/Sparkline';
 import { apiFetch } from '@/lib/api';
 import { exportToCsv } from '@/lib/exportCsv';
+import { logReportDownload } from '@/lib/downloadLog';
 import { useCurrentUser } from '@/lib/auth';
 import { packagingUnitLabel } from '@/lib/productUnits';
 
@@ -126,8 +127,8 @@ function SalesReportTab() {
         <Button
           variant="outline"
           disabled={!query.data || query.data.orders.length === 0}
-          onClick={() =>
-            query.data &&
+          onClick={() => {
+            if (!query.data) return;
             exportToCsv(
               'sales-report',
               query.data.orders.map((o) => ({
@@ -136,8 +137,17 @@ function SalesReportTab() {
                 Amount: o.total,
                 Date: new Date(o.orderDate).toLocaleDateString(),
               }))
-            )
-          }
+            );
+            // Phase 36B: recorded in Developer → Download History.
+            logReportDownload({
+              report: 'sales',
+              range,
+              from,
+              to,
+              rowCount: query.data.orders.length,
+              totalAmount: query.data.orders.reduce((sum, o) => sum + o.total, 0),
+            });
+          }}
         >
           Export CSV
         </Button>
@@ -357,13 +367,15 @@ function CustomersReportTab() {
         <Button
           variant="outline"
           disabled={!query.data || query.data.topCustomers.length === 0}
-          onClick={() =>
-            query.data &&
+          onClick={() => {
+            if (!query.data) return;
             exportToCsv(
               'customers-report',
               query.data.topCustomers.map((c) => ({ Customer: c.name, 'Total Spend': c.totalSpend }))
-            )
-          }
+            );
+            // Phase 36B: recorded in Developer → Download History.
+            logReportDownload({ report: 'customers', range, from, to, rowCount: query.data.topCustomers.length });
+          }}
         >
           Export CSV
         </Button>
@@ -544,8 +556,8 @@ function PaymentsReportTab() {
         <Button
           variant="outline"
           disabled={!query.data || query.data.payments.length === 0}
-          onClick={() =>
-            query.data &&
+          onClick={() => {
+            if (!query.data) return;
             exportToCsv(
               'payments-report',
               query.data.payments.map((p) => ({
@@ -557,8 +569,20 @@ function PaymentsReportTab() {
                 Date: new Date(p.createdAt).toLocaleDateString(),
                 'Recorded By': p.createdByName ?? '',
               }))
-            )
-          }
+            );
+            // Phase 36B: recorded in Developer → Download History. employeeId only
+            // when the filter is in effect (Admin only, same as the report query).
+            logReportDownload({
+              report: 'payments',
+              range,
+              from,
+              to,
+              method,
+              ...(isAdmin && employeeId !== 'all' && { employeeId: Number(employeeId) }),
+              rowCount: query.data.payments.length,
+              totalAmount: query.data.payments.reduce((sum, p) => sum + p.amount, 0),
+            });
+          }}
         >
           Export CSV
         </Button>

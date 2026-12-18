@@ -38,12 +38,12 @@ export default function DeveloperOverview() {
   return (
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-3">
-        <Stat label="Order downloads today" value={d?.downloads.today} hint="Successful Excel/PDF downloads (IST)" />
-        <Stat label="Order downloads, last 7 days" value={d?.downloads.last7Days} hint="Successful, including today" />
+        <Stat label="Downloads today" value={d?.downloads.today} hint="Successful downloads of orders, reports and parcel summaries (IST)" />
+        <Stat label="Downloads, last 7 days" value={d?.downloads.last7Days} hint="Successful, including today" />
         <Stat label="Failed or denied, last 7 days" value={d?.downloads.failedOrDenied7Days} hint="Errors and attempts without permission" />
       </div>
       <div className="flex items-center justify-between">
-        <h2 className="text-base font-semibold">Latest order downloads</h2>
+        <h2 className="text-base font-semibold">Latest downloads</h2>
         <Link to="/developer/downloads" className="text-sm text-primary hover:underline">
           Full Download History
         </Link>
@@ -51,7 +51,7 @@ export default function DeveloperOverview() {
       {!d ? (
         <Skeleton className="h-40 w-full" />
       ) : d.recent.length === 0 ? (
-        <EmptyState message="No order downloads recorded yet. Downloads are recorded from Phase 36 onwards." />
+        <EmptyState message="No downloads recorded yet. Order downloads are recorded since Phase 36A; report CSVs and parcel summaries since 36B." />
       ) : (
         <DownloadTable rows={d.recent} onOpen={setOpen} />
       )}

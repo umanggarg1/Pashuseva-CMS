@@ -1,6 +1,12 @@
 import prisma from '../lib/prisma';
 import { Prisma } from '../generated/prisma/client';
-import { DOWNLOAD_ACTION, DOWNLOAD_MODULE, type DownloadFormat } from './downloadLog.service';
+import {
+  ACTION_INFO,
+  DOWNLOAD_ACTIONS,
+  DOWNLOAD_MODULE,
+  type DownloadFormat,
+  type DownloadSource,
+} from './downloadLog.service';
 import type { DownloadHistoryQuery } from '../schemas/developer.schema';
 
 // Phase 36A (PHASE36_TODO.md): read-only queries for the Admin-only Developer
@@ -47,10 +53,6 @@ export function describeUserAgent(ua: string | null): string | null {
   return `${browser} · ${os} · ${device}`;
 }
 
-const FORMAT_BY_ACTION: Record<string, DownloadFormat> = Object.fromEntries(
-  Object.entries(DOWNLOAD_ACTION).map(([format, action]) => [action, format as DownloadFormat])
-);
-
 type LogRow = Prisma.AuditLogGetPayload<{ include: { user: { select: { name: true; email: true } } } }>;
 
 function toDownloadRow(row: LogRow) {
@@ -63,9 +65,13 @@ function toDownloadRow(row: LogRow) {
     actorRole: row.actorRole,
     // The name now, when it differs from the name at the time of the download.
     currentName: row.user?.name ?? null,
-    format: (meta.format as DownloadFormat | undefined) ?? FORMAT_BY_ACTION[row.action] ?? null,
+    // 36A rows have no meta.source: the action text identifies them.
+    source: (meta.source as DownloadSource | undefined) ?? ACTION_INFO[row.action]?.source ?? null,
+    format: (meta.format as DownloadFormat | undefined) ?? ACTION_INFO[row.action]?.format ?? null,
+    recordId: row.recordId,
+    orderNumber: (meta.orderNumber as string | undefined) ?? null,
     result: row.result,
-    filters: (meta.filters as Record<string, string | null> | undefined) ?? null,
+    filters: (meta.filters as Record<string, string | number | null> | undefined) ?? null,
     dataScope: (meta.dataScope as string | undefined) ?? null,
     rowCount: (meta.rowCount as number | undefined) ?? null,
     totalAmount: (meta.totalAmount as number | undefined) ?? null,
@@ -87,7 +93,16 @@ function buildWhere(q: Omit<DownloadHistoryQuery, 'page' | 'pageSize'>): Prisma.
   const where: Prisma.AuditLogWhereInput = { module: DOWNLOAD_MODULE };
   if (q.from || q.to) where.createdAt = { ...(q.from && { gte: q.from }), ...(q.to && { lt: q.to }) };
   if (q.userId) where.userId = q.userId;
-  if (q.format !== 'all') where.action = DOWNLOAD_ACTION[q.format];
+  if (q.source !== 'all' || q.format !== 'all') {
+    // The (source, format) pair is encoded in the action text, so both filters
+    // become one indexed-friendly "action IN (...)".
+    const actions = Object.entries(DOWNLOAD_ACTIONS).flatMap(([source, byFormat]) =>
+      Object.entries(byFormat)
+        .filter(([format]) => (q.source === 'all' || q.source === source) && (q.format === 'all' || q.format === format))
+        .map(([, action]) => action as string)
+    );
+    where.action = { in: actions };
+  }
   if (q.result !== 'all') where.result = q.result;
   if (q.scope !== 'all') where.meta = { path: ['dataScope'], equals: q.scope };
   return where;

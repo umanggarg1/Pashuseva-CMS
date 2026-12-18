@@ -1,18 +1,16 @@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import {
   type DownloadRow,
-  dateRangeText,
-  filterText,
+  downloadName,
   formatBytes,
   formatIst,
   formatRupees,
-  FORMAT_LABEL,
   roleLabel,
-  SCOPE_LABEL,
+  settingsItems,
 } from '@/lib/developer';
 import ResultBadge from './ResultBadge';
 
-// Phase 36A: every recorded detail of one order download.
+// Phase 36A/36B: every recorded detail of one download.
 function Item({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="grid grid-cols-[9rem_1fr] gap-2 py-1.5 text-sm">
@@ -29,14 +27,13 @@ export default function DownloadDetailsDialog({
   row: DownloadRow | null;
   onOpenChange: (open: boolean) => void;
 }) {
-  const f = row ? filterText(row.filters) : null;
   return (
     <Dialog open={!!row} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Order download #{row?.id}</DialogTitle>
+          <DialogTitle>Download #{row?.id}</DialogTitle>
         </DialogHeader>
-        {row && f && (
+        {row && (
           <dl className="divide-y" data-testid="download-details">
             <Item
               label="Employee"
@@ -52,16 +49,15 @@ export default function DownloadDetailsDialog({
             <Item label="Date & time" value={formatIst(row.createdAt)} />
             <Item label="Outcome" value={row.result && <ResultBadge result={row.result} />} />
             {row.error && <Item label="Error" value={row.error} />}
-            <Item label="File type" value={row.format && FORMAT_LABEL[row.format]} />
-            <Item label="Order date range" value={dateRangeText(row.filters)} />
-            <Item label="Payment" value={f.payment} />
-            <Item label="District" value={f.district} />
-            <Item label="Delivery" value={f.delivery} />
-            <Item label="Data scope" value={row.dataScope && SCOPE_LABEL[row.dataScope]} />
+            <Item label="Download" value={downloadName(row)} />
+            {settingsItems(row).map((i) => (
+              <Item key={i.label} label={i.label} value={i.value} />
+            ))}
             <Item label="Rows" value={row.rowCount} />
             <Item label="Total amount" value={formatRupees(row.totalAmount)} />
-            <Item label="File size" value={formatBytes(row.fileSizeBytes)} />
-            <Item label="Time taken" value={row.durationMs !== null ? `${row.durationMs} ms` : null} />
+            {/* Not measured for Reports CSVs (made in the browser): hidden rather than "Not recorded". */}
+            {row.fileSizeBytes !== null && <Item label="File size" value={formatBytes(row.fileSizeBytes)} />}
+            {row.durationMs !== null && <Item label="Time taken" value={`${row.durationMs} ms`} />}
             <Item label="IP address" value={row.ip} />
             {row.forwardedFor && <Item label="Proxy chain" value={<span className="font-mono text-xs">{row.forwardedFor}</span>} />}
             <Item label="Device" value={row.device} />

@@ -19,7 +19,9 @@ import { paymentIdParamSchema, createPaymentSchema, reversePaymentSchema } from 
 import { HttpError } from '../utils/httpError';
 import { generateParcelSummaryPdf } from '../services/parcelSummary.service';
 import { generateOrdersExcel, generateOrdersPdf } from '../services/orderExport.service';
-import { recordDownload, type DownloadFormat } from '../services/downloadLog.service';
+import { recordDownload, recordOrderExport } from '../services/downloadLog.service';
+
+type OrderExportFormat = 'EXCEL' | 'PDF';
 
 function requireActingUser(req: Request) {
   if (!req.user) throw new HttpError(401, 'Not authenticated');
@@ -79,7 +81,7 @@ function buildExportSummary(rows: Awaited<ReturnType<typeof orderService.exportR
   };
 }
 
-const EXPORT_FILE: Record<DownloadFormat, { contentType: string; filename: string }> = {
+const EXPORT_FILE: Record<OrderExportFormat, { contentType: string; filename: string }> = {
   EXCEL: {
     contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     filename: 'orders-export.xlsx',
@@ -87,7 +89,7 @@ const EXPORT_FILE: Record<DownloadFormat, { contentType: string; filename: strin
   PDF: { contentType: 'application/pdf', filename: 'orders-export.pdf' },
 };
 
-async function sendOrderExport(req: Request, res: Response, format: DownloadFormat) {
+async function sendOrderExport(req: Request, res: Response, format: OrderExportFormat) {
   const started = Date.now();
   let buffer: Buffer;
   let summary: ReturnType<typeof buildExportSummary>;
@@ -97,19 +99,13 @@ async function sendOrderExport(req: Request, res: Response, format: DownloadForm
     summary = buildExportSummary(rows, filters);
     buffer = format === 'EXCEL' ? await generateOrdersExcel(rows, summary) : await generateOrdersPdf(rows, summary);
   } catch (err) {
-    await recordDownload({
-      req,
-      format,
-      result: 'FAILED',
+    await recordOrderExport(req, format, 'FAILED', {
       durationMs: Date.now() - started,
       error: err instanceof Error ? err.message : String(err),
     });
     throw err;
   }
-  await recordDownload({
-    req,
-    format,
-    result: 'SUCCESS',
+  await recordOrderExport(req, format, 'SUCCESS', {
     rowCount: summary.orderCount,
     totalAmount: summary.totalAmount,
     fileSizeBytes: buffer.length,
@@ -264,8 +260,36 @@ export const orderController = {
 
   async getParcelSummaryPdf(req: Request, res: Response) {
     const { id } = orderIdParamSchema.parse(req.params);
-    const order = await orderService.getById(id);
-    const pdf = await generateParcelSummaryPdf(order);
+    // Phase 36B: every parcel summary opened is recorded (SUCCESS or FAILED).
+    // Access is already checked (order:view + checkOrderAccess) before this runs.
+    const started = Date.now();
+    let order: Awaited<ReturnType<typeof orderService.getById>>;
+    let pdf: Buffer;
+    try {
+      order = await orderService.getById(id);
+      pdf = await generateParcelSummaryPdf(order);
+    } catch (err) {
+      await recordDownload({
+        req,
+        source: 'PARCEL_SUMMARY',
+        format: 'PDF',
+        result: 'FAILED',
+        recordId: String(id),
+        durationMs: Date.now() - started,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      throw err;
+    }
+    await recordDownload({
+      req,
+      source: 'PARCEL_SUMMARY',
+      format: 'PDF',
+      result: 'SUCCESS',
+      recordId: String(id),
+      fileSizeBytes: pdf.length,
+      durationMs: Date.now() - started,
+      extra: { orderNumber: order.orderNumber },
+    });
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader(
       'Content-Disposition',

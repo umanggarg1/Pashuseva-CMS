@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { reportRangeSchema } from './dashboard.schema';
 
 // Phase 36A: Developer → Download History filters. from/to are instants (the page
 // turns Today / 7 days / Custom into IST day boundaries before sending them).
@@ -6,7 +7,10 @@ export const downloadHistoryQuerySchema = z.object({
   from: z.coerce.date().optional(),
   to: z.coerce.date().optional(),
   userId: z.coerce.number().int().positive().optional(),
-  format: z.enum(['all', 'EXCEL', 'PDF']).default('all'),
+  source: z
+    .enum(['all', 'ORDERS', 'SALES_REPORT', 'CUSTOMERS_REPORT', 'PAYMENTS_REPORT', 'PARCEL_SUMMARY'])
+    .default('all'),
+  format: z.enum(['all', 'EXCEL', 'PDF', 'CSV']).default('all'),
   scope: z.enum(['all', 'ALL', 'TEAM', 'OWN']).default('all'),
   result: z.enum(['all', 'SUCCESS', 'FAILED', 'DENIED']).default('all'),
   page: z.coerce.number().int().min(1).default(1),
@@ -14,3 +18,42 @@ export const downloadHistoryQuerySchema = z.object({
 });
 
 export type DownloadHistoryQuery = z.infer<typeof downloadHistoryQuerySchema>;
+
+// Phase 36B: the Reports page makes its CSV files in the browser, then reports
+// the download here (POST /api/reports/download-log). Strict and bounded: only
+// these fields are stored, never the file's contents. Anything that could not
+// describe a real CSV is refused (400), so it never becomes a false record:
+// an impossible or reversed date, dates without the custom period, or 0 rows
+// (the page's Export CSV button is disabled when a report is empty).
+const realYmd = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'must be YYYY-MM-DD')
+  .refine((v) => {
+    const d = new Date(`${v}T00:00:00Z`);
+    return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
+  }, 'not a real date');
+
+export const reportDownloadLogSchema = z
+  .object({
+    report: z.enum(['sales', 'customers', 'payments']),
+    range: reportRangeSchema,
+    from: realYmd.optional(),
+    to: realYmd.optional(),
+    method: z.enum(['CASH', 'UPI', 'BANK_TRANSFER', 'CARD', 'OTHER']).optional(),
+    employeeId: z.number().int().positive().optional(),
+    rowCount: z.number().int().min(1).max(1_000_000),
+    // Can be negative: a payment reversal is its own (negative) Payment row.
+    totalAmount: z.number().min(-1e12).max(1e12).optional(),
+  })
+  .strict()
+  .refine((b) => b.range === 'custom' || (b.from === undefined && b.to === undefined), {
+    message: 'from/to are only for the custom period',
+    path: ['range'],
+  })
+  .refine((b) => !(b.from && b.to) || b.from <= b.to, { message: 'from is after to', path: ['from'] })
+  .refine((b) => b.report === 'payments' || (b.method === undefined && b.employeeId === undefined), {
+    message: 'method/employee filters exist only on the payments report',
+    path: ['report'],
+  });
+
+export type ReportDownloadLog = z.infer<typeof reportDownloadLogSchema>;

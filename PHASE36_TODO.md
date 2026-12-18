@@ -1,6 +1,6 @@
 # Phase 36 — Developer Control Center (Overview / Proposal)
 
-**Status: 36A Deployed 2026-12-18 ~15:16 IST (commit `463580a`; see section 10). 36B–36E Planned, not approved.**
+**Status: 36A Deployed + Production Verified 2026-12-18 (commit `463580a`; section 10). 36B Built + Locally Tested, not deployed (section 11). 36C–36E Planned, not approved.**
 Source: the owner's pasted "Developer Tab / Developer Control Center" proposal, checked against
 the code as it is at commit `28ceb9b`.
 
@@ -306,3 +306,103 @@ Each row records:
   `X-Forwarded-For` entry and keeps the whole chain in the details as "Proxy chain". That chain depends on
   how Vercel's `/api` rewrite forwards the client address, so it can't be tested locally.
 - Downloads made before the deploy were never recorded, so the history starts at deploy time.
+
+---
+
+## 11. Phase 36B: completion record (2026-12-18)
+
+**Status: Built + Locally Tested. Not committed, not deployed** (deploy needs the owner's separate approval).
+**No migration:** it uses the 36A AuditLog columns. 36C–36E not started.
+
+### What was built
+
+| Part | Files |
+|---|---|
+| Shared download log now has a **type** (`meta.source`): ORDERS, SALES_REPORT, CUSTOMERS_REPORT, PAYMENTS_REPORT, PARCEL_SUMMARY. The 36A order action texts are unchanged, so production row #345 still reads correctly (type taken from its action text) | `backend/src/services/downloadLog.service.ts` |
+| **Parcel summary PDF**: SUCCESS (order number, record id, file size, time) or FAILED. No access → 403 before anything is recorded (they can't see the order at all) | `order.controller.ts` (`getParcelSummaryPdf`) |
+| **Reports CSV** (Sales, Customers, Payments): the browser makes the CSV, then sends `POST /api/reports/download-log` | `frontend/src/lib/downloadLog.ts`, `pages/Reports.tsx`, `backend/src/controllers/downloadLog.controller.ts`, `routes/api/reports.ts`, `schemas/developer.schema.ts` |
+| Developer: new **Download type** filter, CSV format, per-type settings in the table and details | `frontend/src/lib/developer.ts`, `components/developer/*`, `pages/developer/*`, `backend/src/services/developer.service.ts` |
+
+How the Reports CSV recording works:
+- The call is fire-and-forget (`keepalive`): it never delays or blocks the CSV, and a failure is ignored (decision #2).
+- It is gated on `report:view`, the same permission as the reports themselves.
+- The body is strict and bounded: only the report, period (+ custom dates), method, employee, row count and total
+  are stored. Never the file's contents.
+- The employee's name is looked up on the server. The total can be negative (payment reversals are negative rows).
+- It depends on the browser, so a technical user could skip it (decision #3 accepted this). Moving CSV generation
+  to the server can come later.
+- Each row stores the downloader's Data Scope: the order scope for sales and payments, the customer scope for customers.
+
+### Tests (local only: Docker copy `p36b_prod` of the `e_prod` production-backup restore, dropped afterwards)
+- **36B API 26/26:**
+  - parcel SUCCESS, with order number / record id / size;
+  - no access → 403, and a missing order → 404, with nothing recorded;
+  - the three report CSVs, including a Manager's TEAM scope, custom dates, the payment method, the employee name
+    resolved and a negative total;
+  - invalid bodies → 400, no `report:view` → 403, logged out → 401, with nothing recorded;
+  - the 36A-shaped row (no type) shows as Orders · Excel;
+  - the type/format filters and their combinations, and the overview counts;
+  - WhatsApp outbox unchanged.
+- **36A API suite re-run on the 36B code: 36/36** (no regression).
+- **Browser 18/18:**
+  - Reports → Sales / Customers / Payments → Export CSV still download the same files, and each is recorded (204).
+  - Print Parcel Summary still opens the PDF.
+  - Download History shows all 4 with their settings, and the type/format filters and details work.
+  - The Overview counts all types.
+  - No page errors, and no requests outside localhost.
+  - A Manager still has no Developer link.
+- tsc (both sides), vite build and eslint on the changed files are clean. No invisible characters.
+
+### Not included (by design)
+- The browser **Print** button on an order (`window.print()`) is still not recorded. The browser can't confirm
+  anything was printed (plan section 2).
+- The Orders report tab has no CSV button, so there's nothing to record.
+
+### 36B extended testing (owner's 10-point list, 2026-12-18): 231 / 231 passed
+
+**Code tightened by this testing** (all in 36B's own code). Invalid requests must not create false records,
+so `POST /api/reports/download-log` now refuses (400, nothing recorded) any of these:
+- an impossible date (`2026-13-45`, `2026-02-30`);
+- a reversed range (from after to);
+- dates without the Custom period;
+- 0 rows (the page makes no file for an empty report);
+- method or employee filters on a non-payments report;
+- the employee filter from a non-Admin (the Payments report applies it only for Admins);
+- an unknown employee id.
+
+The page also skips the call when there are 0 rows.
+
+| Suite (local copies of the production backup, dropped afterwards) | Result |
+|---|---|
+| **New:** extended API suite, by item: 1 type filter 9 · 2 data accuracy 12 · 3 filter accuracy 9 · 4 permissions 19 · 5 failure handling 6 · 6 invalid requests 25 · 8 duplicates 7 · 9 parcel 4 · 10 WhatsApp 1 | **92 / 92** |
+| **New:** extended browser suite: CSV accuracy + filters 14 · failure handling 6 · duplicates + parcel 4 · Developer type filter + IST 9 · permissions UI 5 · WhatsApp 1 | **39 / 39** |
+| Regression: 36A API suite | 36 / 36 |
+| Regression: 36A browser suite (one expected text updated: "No downloads match…") | 20 / 20 |
+| Regression: 36B API suite | 26 / 26 |
+| Regression: 36B browser suite | 18 / 18 |
+
+Highlights:
+- **Recorded numbers match the files.** Order Excel row count and ₹ total equal the file's own "Orders:" and
+  "Total Amount" lines. CSV rows and ₹ sums equal the downloaded CSV, and the CSV dates/methods match the filters picked.
+- **IST:** the stored instant is the request time, and 09:54 UTC shows as 3:24 pm IST.
+- **Permissions:**
+  - Admin and the authorized Manager can record;
+  - the unauthorized Manager, the Employees and logged-out users get 403/401 with no record;
+  - all non-Admins are blocked from Developer.
+- **Failures never interrupt a download:**
+  - with the database refusing records: order Excel/PDF, parcel and CSV all still download;
+  - with the browser's log call blocked: the CSV still downloads, and staff see no error.
+- **One click = one record:** for every download type, including the Download Orders dialog's filter previews
+  (never recorded), and nothing turns up late.
+- **WhatsApp:** messages, status events and switches identical before and after every suite.
+
+**Test bugs fixed during the run (not app bugs):**
+- the test's DB reader read UTC as local time;
+- one test order wasn't actually outside the employee's access;
+- one check ran before the Reports button had loaded.
+
+**Pre-existing issues found (NOT from Phase 36; not changed, no false records). Owner decision needed:**
+1. `checkOrderAccess` turns a non-numeric order id (`/orders/abc/…`) into a 500 instead of 400. This affects every
+   `/orders/:id` route. Fix: validate the id → 400.
+2. A malformed JSON request body gives 500 instead of 400 on every POST route (`errorHandler` doesn't map
+   `express.json` parse errors). Fix: map `entity.parse.failed` → 400.

@@ -23,7 +23,7 @@ Deployed · Production Verified · Blocked.
 | Project | PashuSeva CRM (operated by Akash Enterprises, Kanina, Haryana) |
 | Hosting | Backend: Render `pashuseva-cms-1` (runs `prisma migrate deploy` on start). Frontend: Vercel. DB: Neon PostgreSQL 18 |
 | **First production deployment (PERMANENT)** | **22 August 2026** (IST). Evidence: git commits that day. `68c281c` 13:01 "harden for deployment", `c63fa4f` 14:33 Vercel config, `cdf5338` 15:09 "…referenced by the deployed app", `e95af48` 22:23 "…in production". The exact go-live time isn't recorded; the owner can confirm it. |
-| Latest change | 2026-12-18 15:14 IST: commit `463580a` (Phase 36A, Developer section + order download history), pushed with the owner's GO |
+| Latest change | 2026-12-18 ~15:45 IST: Phase 36B built and locally tested, **not committed**. Last commit pushed 2026-12-18 15:14 IST: commit `463580a` (Phase 36A, Developer section + order download history), pushed with the owner's GO |
 | Latest production deployment | **2026-12-18 ~15:16 IST: Phase 36A, commit `463580a`, WITH migration** `20261219120000_phase36a_audit_log_columns`. Before that: ~12:20 IST `28ceb9b` (frontend), ~11:43 IST `a7e5c76` |
 
 ## B. Current production state (read-only check 2026-12-18 11:33 IST)
@@ -86,6 +86,7 @@ safeguard passes: consent YES, a valid WhatsApp number, permission, not cancelle
 | 35 | Admin on/off switches for confirmation / dispatch | **Production Verified** 2026-12-18 | `e605cf3` |
 | 32 (change) | Staff Resend for pre-go-live orders | **Production Verified** 2026-12-18: real Resend msg #145 (dispatch, order created 14 Dec 09:52 IST, before go-live) → DELIVERED (owner + read-only check) | `a7e5c76` |
 | 36A | Developer section + order download history (Admin only) | **Production Verified** 2026-12-18 15:24 IST: owner's real Excel download (row #345: 517 rows, ₹7,00,120, all filters) shown in Developer. Stored IP = left-most X-Forwarded-For (client, then Vercel/AWS, then Render/Cloudflare); **owner confirmed it matches their own IP** | `463580a` |
+| 36B | Reports CSV + parcel summary PDF download history | **Locally Tested, extended** 2026-12-18: 231/231 (new 92 API + 39 browser; regression 36A 36+20, 36B 26+18). No migration. Not committed: waits for owner GO. 2 pre-existing (non-36) 500-vs-400 issues reported | none yet |
 
 `PHASE30_TODO.md` exists locally (untracked). It's left untouched on the owner's instruction.
 
@@ -107,6 +108,7 @@ safeguard passes: consent YES, a valid WhatsApp number, permission, not cancelle
 | Item | Waiting for |
 |---|---|
 | Phase 36A prerequisite: Neon storage check | **Done 2026-12-18:** Free plan, 0.17 GB of 1 GB used; compute 40.32 of 100 CU-hrs |
+| Phase 36B: commit + push + deploy (no migration; Render restarts the backend) | Owner GO |
 | Commit + push the Resend-for-old-orders change | Owner GO |
 | Commit the local doc updates (`PHASE32_TODO.md`, this file) and the `ResendMessageDialog.tsx` lint fix | Owner GO |
 | Remove `WHATSAPP_SEND_DISPATCH` from Render (optional, no effect now) | Owner GO |
@@ -118,12 +120,13 @@ There are no WhatsApp activation approvals pending: both types are ON, by the ow
 
 | Item | Value |
 |---|---|
-| Latest backup | 2026-12-18 15:12 IST, before Phase 36A: `D:\pashuseva\backups\pashuseva-full-2026-12-18_1512IST-prePhase36A.dump` (SHA256 `300495e0…a8d197`, `.RESTORE.txt` alongside). Before that: 10:31 IST, prePhase35 |
-| Restore test | Passed 2026-12-18 15:15 IST: every table count + content check identical to production (34 migrations, Order 593, AuditLog 344, OutboundMessage 153) |
+| Latest backup | 2026-12-18 16:06 IST, before Phase 36B: `D:\pashuseva\backups\pashuseva-full-2026-12-18_1606IST-prePhase36B.dump` (SHA256 `f08d7eb3…46deb6f`, `.RESTORE.txt` alongside). Before that: 15:12 IST prePhase36A |
+| Restore test | Passed 2026-12-18 ~16:08 IST: every table count + content check identical to production (35 migrations, Order 593, AuditLog 345, OutboundMessage 153) |
 | Restore note | Filter out Neon `pg_attver` lines (see the `.RESTORE.txt`) |
 | Rollback, Phase 35 | Additive nullable columns: code can be reverted without dropping them |
 | Rollback, Resend change | Code only: revert the commit |
 | Rollback, Phase 36A | Additive nullable columns + indexes: revert the commit; columns can stay |
+| Rollback, Phase 36B | Code only (no migration): revert the commit |
 
 ## Session handoff — 2026-12-18 ~12:20 IST
 

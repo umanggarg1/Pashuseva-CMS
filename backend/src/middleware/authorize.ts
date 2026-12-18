@@ -3,7 +3,7 @@ import { HttpError } from '../utils/httpError';
 import { hasPermission } from '../utils/permissions';
 import type { Permission } from '../schemas/permission.schema';
 import type { Role } from '../generated/prisma/enums';
-import { recordDownload, type DownloadFormat } from '../services/downloadLog.service';
+import { recordOrderExport } from '../services/downloadLog.service';
 
 // Permission-gated: only Admin bypasses unconditionally. Manager used to bypass
 // this entirely too (Phase 3), but as of Phase 15 Manager access is configurable —
@@ -36,11 +36,11 @@ export function requireRole(...roles: Role[]) {
 // Phase 36A: order:export for the order Excel/PDF downloads. Same rule as
 // authorize('order:export'), but a refused attempt is written to the download
 // history as DENIED first (never blocking the 403 if that write fails).
-export function authorizeOrderDownload(format: DownloadFormat) {
+export function authorizeOrderDownload(format: 'EXCEL' | 'PDF') {
   return async (req: Request, _res: Response, next: NextFunction) => {
     if (!req.user) return next(new HttpError(401, 'Not authenticated'));
     if (!hasPermission(req.user, 'order:export')) {
-      await recordDownload({ req, format, result: 'DENIED' });
+      await recordOrderExport(req, format, 'DENIED');
       return next(new HttpError(403, 'Forbidden'));
     }
     next();

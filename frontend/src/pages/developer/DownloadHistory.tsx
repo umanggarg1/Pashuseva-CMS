@@ -16,22 +16,25 @@ import {
   DATE_PRESETS,
   presetRange,
   roleLabel,
+  SOURCE_LABEL,
   type DatePreset,
+  type DownloadSource,
   type DownloadListResponse,
   type DownloadRow,
 } from '@/lib/developer';
 
-// Phase 36A (PHASE36_TODO.md section 2): who downloaded order data, when, and
-// with which settings. Read-only; filters, pagination, and a details view.
+// Phase 36A/36B (PHASE36_TODO.md section 2): who downloaded order data, reports
+// and parcel summaries, when, and with which settings. Read-only; filters, pagination, and a details view.
 const PAGE_SIZE = 25;
 
 interface Filters {
   userId: string;
+  source: string;
   format: string;
   scope: string;
   result: string;
 }
-const NO_FILTERS: Filters = { userId: 'all', format: 'all', scope: 'all', result: 'all' };
+const NO_FILTERS: Filters = { userId: 'all', source: 'all', format: 'all', scope: 'all', result: 'all' };
 
 function FilterSelect({
   id,
@@ -78,6 +81,7 @@ export default function DownloadHistory() {
   if (range.from) params.set('from', range.from);
   if (range.to) params.set('to', range.to);
   if (filters.userId !== 'all') params.set('userId', filters.userId);
+  if (filters.source !== 'all') params.set('source', filters.source);
   if (filters.format !== 'all') params.set('format', filters.format);
   if (filters.scope !== 'all') params.set('scope', filters.scope);
   if (filters.result !== 'all') params.set('result', filters.result);
@@ -145,7 +149,7 @@ export default function DownloadHistory() {
         </div>
       )}
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <FilterSelect
           id="dl-employee"
           label="Employee"
@@ -160,6 +164,16 @@ export default function DownloadHistory() {
           ]}
         />
         <FilterSelect
+          id="dl-source"
+          label="Download type"
+          value={filters.source}
+          onChange={setFilter('source')}
+          options={[
+            { value: 'all', label: 'All types' },
+            ...(Object.keys(SOURCE_LABEL) as DownloadSource[]).map((k) => ({ value: k, label: SOURCE_LABEL[k] })),
+          ]}
+        />
+        <FilterSelect
           id="dl-format"
           label="File format"
           value={filters.format}
@@ -168,6 +182,7 @@ export default function DownloadHistory() {
             { value: 'all', label: 'All formats' },
             { value: 'EXCEL', label: 'Excel' },
             { value: 'PDF', label: 'PDF' },
+            { value: 'CSV', label: 'CSV' },
           ]}
         />
         <FilterSelect
@@ -201,7 +216,7 @@ export default function DownloadHistory() {
       ) : !query.data ? (
         <Skeleton className="h-48 w-full" />
       ) : query.data.data.length === 0 ? (
-        <EmptyState message="No order downloads match these filters." />
+        <EmptyState message="No downloads match these filters." />
       ) : (
         <div className={cn('space-y-3', query.isFetching && 'opacity-70')}>
           <DownloadTable rows={query.data.data} onOpen={setOpen} />
