@@ -6,7 +6,7 @@ import logger from '../../logger';
 import { toWhatsappNumber, maskWhatsappNumber } from '../../utils/phone';
 import { createWhatsAppProvider } from './providers';
 import type { SendResult, WhatsAppProvider } from './providers/types';
-import { SKIP_REASONS } from './message.service';
+import { SKIP_REASONS, switchedOffReason } from './message.service';
 import { buildConfirmationParams, buildDispatchParams, ConfirmationSnapshot, DispatchSnapshot } from './templates/builders';
 import { applyProviderStatus } from './applyStatus';
 import { recordActivityForMessage } from './activity';
@@ -18,6 +18,7 @@ import {
   setGoLiveOnce,
   setRateLimitedFor,
   setTemplateStatus,
+  typeSwitchedOn,
 } from './messagingState';
 
 // Phase 32 B8 + B9 (PHASE32_TODO.md §9, §19.3, §19.4): the worker that sends QUEUED
@@ -136,8 +137,10 @@ function loadMessage(id: number) {
 }
 
 async function eligibility(m: Msg): Promise<string | null> {
-  // Switched off after this record was queued (WHATSAPP_SEND_DISPATCH=false): never send it.
-  if (m.type === 'ORDER_DISPATCHED' && !config.whatsapp.sendDispatch) return SKIP_REASONS.DISPATCH_OFF;
+  // Phase 35: this message type was switched off on the Admin page after the record was
+  // queued — never send it (switching back on does not send it later either).
+  const switches = await prisma.messagingState.findUnique({ where: { id: 1 }, select: { sendConfirmation: true, sendDispatch: true } });
+  if (!typeSwitchedOn(switches, m.type)) return switchedOffReason(m.type);
   const customer = await prisma.customer.findUnique({
     where: { id: m.customerId },
     select: { whatsappConsent: true, deletedAt: true, purgedAt: true },

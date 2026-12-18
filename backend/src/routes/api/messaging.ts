@@ -16,5 +16,6 @@ router.get('/messages', asyncHandler(messagingController.list));
 router.post('/messages/:id/resolve', asyncHandler(messagingController.resolve));
 router.post('/resume', asyncHandler(messagingController.resume));
 router.post('/templates/refresh', asyncHandler(messagingController.refreshTemplates));
+router.post('/switches', asyncHandler(messagingController.setSwitch));
 
 export default router;

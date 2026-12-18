@@ -7,6 +7,7 @@ import { loadOrderMessageSnapshot } from './snapshot';
 import { buildConfirmationParams, buildDispatchParams } from './templates/builders';
 import { metaTemplateName } from './templates/definitions';
 import { recordMessageActivity } from './activity';
+import { typeSwitchedOn } from './messagingState';
 
 // Phase 32 B7 (PHASE32_TODO.md §6, §7, §7.1, §10): create the WhatsApp message record
 // for an order event — INSIDE the caller's transaction (order creation / reorder /
@@ -30,6 +31,7 @@ import { recordMessageActivity } from './activity';
 
 export const SKIP_REASONS = {
   DISABLED: 'WhatsApp disabled',
+  CONFIRMATION_OFF: 'Confirmation messages are switched off',
   DISPATCH_OFF: 'Dispatch messages are switched off',
   BEFORE_GO_LIVE: 'Order created before WhatsApp go-live',
   NO_CONSENT: 'No WhatsApp consent',
@@ -42,6 +44,10 @@ export const SKIP_REASONS = {
   NOT_DISPATCHED: 'Order is no longer dispatched',
   TEMPLATE_NOT_APPROVED: 'Template not approved',
 } as const;
+
+export function switchedOffReason(type: MessageType): string {
+  return type === 'ORDER_CONFIRMATION' ? SKIP_REASONS.CONFIRMATION_OFF : SKIP_REASONS.DISPATCH_OFF;
+}
 
 const EXPIRY_HOURS: Record<MessageType, number> = {
   ORDER_CONFIRMATION: 24,
@@ -85,9 +91,10 @@ async function decide(
   });
   const language: MessageLanguage = customer?.preferredLanguage ?? 'EN';
   if (!config.whatsapp.enabled) return { status: 'SKIPPED', skipReason: SKIP_REASONS.DISABLED, language };
-  if (type === 'ORDER_DISPATCHED' && !config.whatsapp.sendDispatch) return { status: 'SKIPPED', skipReason: SKIP_REASONS.DISPATCH_OFF, language };
+  const state = await tx.messagingState.findUnique({ where: { id: 1 }, select: { goLiveAt: true, sendConfirmation: true, sendDispatch: true } });
+  // Phase 35: the Admin on/off switch for this message type.
+  if (!typeSwitchedOn(state, type)) return { status: 'SKIPPED', skipReason: switchedOffReason(type), language };
 
-  const state = await tx.messagingState.findUnique({ where: { id: 1 }, select: { goLiveAt: true } });
   if (!state?.goLiveAt || orderCreatedAt < state.goLiveAt) {
     return { status: 'SKIPPED', skipReason: SKIP_REASONS.BEFORE_GO_LIVE, language };
   }

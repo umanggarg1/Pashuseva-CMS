@@ -6,6 +6,7 @@ import {
   previewQuerySchema,
   resendBodySchema,
   resolveBodySchema,
+  switchBodySchema,
 } from '../schemas/messaging.schema';
 import { HttpError } from '../utils/httpError';
 import { hasPermission } from '../utils/permissions';
@@ -73,5 +74,10 @@ export const messagingController = {
 
   async refreshTemplates(req: Request, res: Response) {
     res.json(await admin.refreshTemplates(actingUser(req)));
+  },
+
+  async setSwitch(req: Request, res: Response) {
+    const { type, on } = switchBodySchema.parse(req.body);
+    res.json(await admin.setSwitch(type, on, actingUser(req)));
   },
 };

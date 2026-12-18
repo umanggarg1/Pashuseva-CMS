@@ -45,5 +45,13 @@ export const resolveBodySchema = z.object({
     .max(300, 'The reason can be at most 300 characters'),
 });
 
+// Phase 35: Admin on/off switch per message type.
+export const switchBodySchema = z
+  .object({
+    type: z.enum(['confirmation', 'dispatch'], { errorMap: () => ({ message: 'type must be "confirmation" or "dispatch"' }) }),
+    on: z.boolean({ required_error: 'on must be true or false', invalid_type_error: 'on must be true or false' }),
+  })
+  .strict();
+
 export type MessageTypeParam = z.infer<typeof messageTypeSchema>;
 export type ResendBody = z.infer<typeof resendBodySchema>;

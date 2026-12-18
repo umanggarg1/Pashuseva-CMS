@@ -15,7 +15,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Textarea } from '@/components/ui/textarea';
 import { ApiError } from '@/lib/api';
 import { hasPermission, useCurrentUser } from '@/lib/auth';
-import { queueSize as queueSizeOf, type AttentionMessage, type ResolveDecision } from '@/lib/messaging';
+import { queueSize as queueSizeOf, type AttentionMessage, type MessagingStatus, type ResolveDecision, type SwitchName } from '@/lib/messaging';
 import {
   isPermissionDenied,
   useMessagingStatus,
@@ -23,12 +23,13 @@ import {
   useRefreshTemplates,
   useResolveMessage,
   useResumeSending,
+  useSetMessageSwitch,
 } from '@/lib/useMessaging';
 import { cn } from '@/lib/utils';
 
 // Phase 32 D6 (PHASE32_TODO.md §9.5, §11, §14): Settings → WhatsApp Messaging.
 // Route-gated on message:manage here AND on every API call. Everything on this page
-// except Resume / Refresh templates / Resolve is read-only.
+// except Resume / Refresh templates / Resolve / the Phase 35 on-off switches is read-only.
 
 // Types, API calls, hooks and cache invalidation: lib/messaging.ts + lib/useMessaging.ts (D7).
 export type { AttentionMessage } from '@/lib/messaging';
@@ -47,6 +48,75 @@ export function ageText(since: string | null, now = Date.now()): string {
 }
 
 const typeName = (t: 'confirmation' | 'dispatched') => (t === 'confirmation' ? 'Order confirmation' : 'Dispatch notification');
+
+// Phase 35: Admin on/off switch per message type. Takes effect at once (no restart);
+// the server audits every change. Messages waiting to be sent when a type is switched
+// off are skipped, and switching it back on never sends them later.
+const SWITCH_TEXT: Record<SwitchName, { label: string; on: string; off: string }> = {
+  confirmation: {
+    label: 'Order confirmation',
+    on: 'Orders created from now on get a WhatsApp order confirmation (customers who agreed to WhatsApp messages). Orders created while it was off are not sent automatically; staff can use Resend on an order.',
+    off: 'New orders will not get a WhatsApp order confirmation. Confirmations still waiting to be sent are skipped and will not be sent later. Staff can still use Resend on an order once it is back on.',
+  },
+  dispatch: {
+    label: 'Dispatch notification',
+    on: 'Orders dispatched from now on get a WhatsApp dispatch notification with the tracking number. Orders dispatched while it was off are not sent automatically; staff can use Resend on an order.',
+    off: 'Dispatched orders will not get a WhatsApp dispatch notification. Notifications still waiting to be sent are skipped and will not be sent later.',
+  },
+};
+
+function dispatchTemplateNote(templates: MessagingStatus['templates']): string {
+  const list = templates.filter((t) => t.name.startsWith('ps_order_dispatched'));
+  if (list.length === 0) return ' Dispatch template approval has not been checked yet: click "Refresh from WhatsApp" below first.';
+  const notApproved = list.filter((t) => t.status !== 'APPROVED');
+  return notApproved.length === 0
+    ? ` All ${list.length} dispatch templates checked are approved.`
+    : ` Warning: ${notApproved.length} of ${list.length} dispatch templates are not approved yet (${notApproved.map((t) => `${t.name} ${t.language}`).join(', ')}); orders that need them will be skipped.`;
+}
+
+function SwitchRow({ status, name }: { status: MessagingStatus; name: SwitchName }) {
+  const setSwitch = useSetMessageSwitch();
+  const sw = status.switches[name];
+  const text = SWITCH_TEXT[name];
+  const turnOn = !sw.on;
+  const description = turnOn && name === 'dispatch' ? text.on + dispatchTemplateNote(status.templates) : turnOn ? text.on : text.off;
+  return (
+    <div className="space-y-1" data-testid={`switch-row-${name}`}>
+      <Row label={text.label}>
+        <span className="flex flex-wrap items-center gap-2">
+          <span className={cn('font-medium', sw.on ? 'text-green-700' : 'text-red-700')} data-testid={`state-${name}`}>
+            {sw.on ? 'On' : 'Off'}
+          </span>
+          <ConfirmDialog
+            trigger={
+              <Button size="sm" variant="outline" disabled={setSwitch.isPending} data-testid={`switch-${name}`}>
+                {turnOn ? 'Switch on' : 'Switch off'}
+              </Button>
+            }
+            title={`Switch ${turnOn ? 'on' : 'off'} WhatsApp ${text.label.toLowerCase()} messages?`}
+            description={description}
+            confirmLabel={turnOn ? 'Switch on' : 'Switch off'}
+            isPending={setSwitch.isPending}
+            onConfirm={() =>
+              setSwitch.mutate(
+                { type: name, on: turnOn },
+                {
+                  onSuccess: (r) => toast.success(`${text.label} messages switched ${r.on ? 'on' : 'off'}`),
+                  onError: (err) => toast.error(err instanceof ApiError ? err.message : 'Could not change the setting'),
+                }
+              )
+            }
+          />
+        </span>
+      </Row>
+      <p className="text-xs text-muted-foreground" data-testid={`switch-note-${name}`}>
+        {sw.lastChange
+          ? `Switched ${sw.lastChange.on ? 'on' : 'off'} ${fmt(sw.lastChange.at)}${sw.lastChange.by ? ` by ${sw.lastChange.by}` : ''}`
+          : 'Default setting (not changed on this page yet)'}
+      </p>
+    </div>
+  );
+}
 
 export default function MessagingSettings() {
   const [page, setPage] = useState(1);
@@ -90,11 +160,13 @@ export default function MessagingSettings() {
                 </span>
               </Row>
               {s.providerReason && <p className="text-xs text-muted-foreground">{s.providerReason}</p>}
-              <Row label="Messages sent">
-                <span data-testid="state-dispatch">
-                  {s.sendDispatch ? 'Order confirmation and dispatch' : 'Order confirmation only (dispatch messages are switched off)'}
-                </span>
-              </Row>
+              <SwitchRow status={s} name="confirmation" />
+              <SwitchRow status={s} name="dispatch" />
+              {!s.enabled && (
+                <p className="text-xs text-muted-foreground" data-testid="switches-master-off">
+                  WhatsApp sending is disabled on the server, so nothing is sent even when these are on.
+                </p>
+              )}
               <Row label="Status">
                 {s.paused ? (
                   <span data-testid="state-paused" className="text-amber-800">

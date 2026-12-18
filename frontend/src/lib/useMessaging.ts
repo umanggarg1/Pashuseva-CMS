@@ -10,6 +10,7 @@ import {
   messagingKeys,
   ORDER_MESSAGES_REFRESH_MS,
   type ResolveDecision,
+  type SwitchName,
 } from '@/lib/messaging';
 
 // Phase 32 D7: React Query hooks for the WhatsApp messaging screens. Every mutation
@@ -58,6 +59,15 @@ export function useResumeSending() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: messagingApi.resume,
+    onSettled: () => invalidateAfterRefreshTemplatesOrResume(qc),
+  });
+}
+
+/** Phase 35: switch one message type on/off (Admin page). */
+export function useSetMessageSwitch() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { type: SwitchName; on: boolean }) => messagingApi.setSwitch(v.type, v.on),
     onSettled: () => invalidateAfterRefreshTemplatesOrResume(qc),
   });
 }

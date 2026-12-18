@@ -9,6 +9,7 @@ import { buildConfirmationParams, buildDispatchParams } from './templates/builde
 import { getTemplate, metaTemplateName, renderTemplate } from './templates/definitions';
 import { recordMessageActivity } from './activity';
 import { kickOrderMessages } from './dispatcher';
+import { typeSwitchedOn } from './messagingState';
 import type { MessageTypeParam } from '../../schemas/messaging.schema';
 
 // Phase 32 C6 (PHASE32_TODO.md §13, §19.7): an order's message history, the resend
@@ -152,7 +153,7 @@ async function buildPreview(orderId: number, type: MessageTypeParam, opts: { ski
   });
   const history = await prisma.outboundMessage.findMany({ where: { orderId, type: dbType }, orderBy: { id: 'desc' } });
   const last = history[0] ?? null;
-  const state = await prisma.messagingState.findUnique({ where: { id: 1 }, select: { goLiveAt: true } });
+  const state = await prisma.messagingState.findUnique({ where: { id: 1 }, select: { goLiveAt: true, sendConfirmation: true, sendDispatch: true } });
 
   const phone = customer?.phones[0] ?? null;
   const toPhone = phone ? toWhatsappNumber(phone.phone) : null;
@@ -160,7 +161,7 @@ async function buildPreview(orderId: number, type: MessageTypeParam, opts: { ski
 
   let blockedReason: string | null = null;
   if (!config.whatsapp.enabled) blockedReason = 'WhatsApp sending is turned off';
-  else if (type === 'dispatched' && !config.whatsapp.sendDispatch) blockedReason = 'Dispatch WhatsApp messages are switched off';
+  else if (!typeSwitchedOn(state, dbType)) blockedReason = type === 'dispatched' ? 'Dispatch WhatsApp messages are switched off' : 'Order confirmation WhatsApp messages are switched off';
   else if (!state?.goLiveAt || order.createdAt < state.goLiveAt) blockedReason = 'This order was created before WhatsApp go-live — no WhatsApp messages for it';
   else if (order.orderStatus === 'CANCELLED') blockedReason = 'The order is cancelled';
   else if (type === 'dispatched' && !DISPATCHED_STATES.includes(order.deliveryStatus)) blockedReason = 'The order has not been dispatched';

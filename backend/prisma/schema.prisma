@@ -849,6 +849,10 @@ model MessagingState {
   // Q16 / §7.1: set ONCE, the first time WhatsApp is enabled in production; orders
   // created before it never get a WhatsApp message. Never moved afterwards.
   goLiveAt         DateTime?
+  // Phase 35: Admin on/off switches per message type. NULL = not set on the page yet:
+  // confirmation on; dispatch follows WHATSAPP_SEND_DISPATCH. Changes are audited.
+  sendConfirmation Boolean?
+  sendDispatch     Boolean?
   updatedAt        DateTime  @updatedAt
 }
 

@@ -103,12 +103,22 @@ export interface TemplateStatus {
   status: string;
   checkedAt: string;
 }
+/** Phase 35: Admin on/off switch for one message type. */
+export type SwitchName = 'confirmation' | 'dispatch';
+export interface MessageSwitch {
+  on: boolean;
+  /** true = never changed on this page (confirmation on; dispatch from the server setting). */
+  isDefault: boolean;
+  lastChange: { on: boolean; at: string; by: string | null } | null;
+}
 export interface MessagingStatus {
   enabled: boolean;
   provider: string;
   sendsRealMessages: boolean;
-  /** false = only order confirmations are sent (WHATSAPP_SEND_DISPATCH=false). */
+  /** Phase 35: the Admin on/off switch per message type (effective values). */
+  sendConfirmation: boolean;
   sendDispatch: boolean;
+  switches: Record<SwitchName, MessageSwitch>;
   providerReason: string | null;
   paused: { at: string; reason: string | null; by: string | null } | null;
   rateLimitedUntil: string | null;
@@ -193,6 +203,11 @@ export const messagingApi = {
     }),
   resume: () => apiFetch<{ resumed: boolean }>('/messaging/resume', { method: 'POST' }),
   refreshTemplates: () => apiFetch<{ updated: number }>('/messaging/templates/refresh', { method: 'POST' }),
+  setSwitch: (type: SwitchName, on: boolean) =>
+    apiFetch<{ type: SwitchName; on: boolean; changed: boolean }>('/messaging/switches', {
+      method: 'POST',
+      body: JSON.stringify({ type, on }),
+    }),
 };
 
 // ── cache invalidation after each action ───────────────────────────────────────

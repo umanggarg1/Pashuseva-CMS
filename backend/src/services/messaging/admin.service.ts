@@ -4,7 +4,7 @@ import { HttpError, NotFoundError } from '../../utils/httpError';
 import { maskWhatsappNumber } from '../../utils/phone';
 import { auditLogRepository } from '../../repositories/auditLog.repository';
 import { createWhatsAppProvider } from './providers';
-import { getMessagingState, resumeSending } from './messagingState';
+import { getMessagingState, resumeSending, setTypeSwitch, typeSwitchesFrom } from './messagingState';
 import { refreshTemplateStatuses } from './dispatcher';
 import { recordMessageActivity } from './activity';
 import { createResend } from './resend.service';
@@ -27,9 +27,17 @@ export async function messagingStatus() {
   const oldest = await prisma.outboundMessage.findFirst({ where: { status: { in: ['QUEUED', 'RETRY_WAIT'] } }, orderBy: { createdAt: 'asc' }, select: { createdAt: true } });
   const needsAttention = await prisma.outboundMessage.count({ where: { OR: [{ status: 'UNKNOWN', resolvedById: null }, { lateResponseNote: { not: null } }] } });
   const templates = await prisma.messageTemplateStatus.findMany({ orderBy: [{ name: 'asc' }, { language: 'asc' }] });
+  const switches = typeSwitchesFrom(state);
+  const lastChange = { confirmation: await lastSwitchChange('confirmation'), dispatch: await lastSwitchChange('dispatch') };
   return {
     enabled: config.whatsapp.enabled,
-    sendDispatch: config.whatsapp.sendDispatch,
+    // Phase 35: the Admin on/off switches (effective values) and their last change.
+    sendConfirmation: switches.confirmation,
+    sendDispatch: switches.dispatch,
+    switches: {
+      confirmation: { on: switches.confirmation, isDefault: !switches.confirmationSet, lastChange: lastChange.confirmation },
+      dispatch: { on: switches.dispatch, isDefault: !switches.dispatchSet, lastChange: lastChange.dispatch },
+    },
     provider: provider.provider.name,
     sendsRealMessages: provider.provider.sendsRealMessages,
     providerReason: provider.reason,
@@ -178,4 +186,26 @@ export async function refreshTemplates(admin: ActingUser) {
   const updated = await refreshTemplateStatuses();
   await auditLogRepository.create({ userId: admin.id, action: 'WhatsApp template statuses refreshed', meta: { updated } });
   return { updated };
+}
+
+// ── Phase 35: on/off switch per message type ─────────────────────────────────
+
+export type SwitchName = 'confirmation' | 'dispatch';
+const SWITCH_LABEL: Record<SwitchName, string> = { confirmation: 'order confirmation', dispatch: 'dispatch' };
+const switchAction = (name: SwitchName, on: boolean) => `WhatsApp ${SWITCH_LABEL[name]} messages switched ${on ? 'on' : 'off'}`;
+
+async function lastSwitchChange(name: SwitchName): Promise<{ on: boolean; at: Date; by: string | null } | null> {
+  const row = await prisma.auditLog.findFirst({
+    where: { action: { in: [switchAction(name, true), switchAction(name, false)] } },
+    orderBy: { id: 'desc' },
+    select: { action: true, createdAt: true, user: { select: { name: true } } },
+  });
+  return row ? { on: row.action === switchAction(name, true), at: row.createdAt, by: row.user?.name ?? null } : null;
+}
+
+/** Admin switches one message type on or off. Takes effect at once (no restart); audited. */
+export async function setSwitch(name: SwitchName, on: boolean, admin: ActingUser) {
+  const r = await setTypeSwitch(name === 'confirmation' ? 'ORDER_CONFIRMATION' : 'ORDER_DISPATCHED', on);
+  await auditLogRepository.create({ userId: admin.id, action: switchAction(name, on), meta: { before: r.before, after: r.after } });
+  return { type: name, on: r.after, changed: r.before !== r.after };
 }
