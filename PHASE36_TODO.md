@@ -1,6 +1,6 @@
 # Phase 36 — Developer Control Center (Overview / Proposal)
 
-**Status: 36A Deployed + Production Verified 2026-12-18 (commit `463580a`; section 10). 36B Deployed 2026-12-18 ~16:10 IST, commit `77b98da` (section 11). 36C–36E Planned, not approved.**
+**Status: 36A Deployed + Production Verified 2026-12-18 (commit `463580a`; section 10). 36B Deployed + Production Verified 2026-12-18, commit `77b98da` (section 11). 36C–36E Planned, not approved.**
 Source: the owner's pasted "Developer Tab / Developer Control Center" proposal, checked against
 the code as it is at commit `28ceb9b`.
 
@@ -312,7 +312,9 @@ Each row records:
 ## 11. Phase 36B: completion record (2026-12-18)
 
 **Status: Deployed** 2026-12-18 ~16:10 IST, commit `77b98da`, after backup `pashuseva-full-2026-12-18_1606IST-prePhase36B.dump`.
-The read-only production check passed. Waiting for the owner's in-app check.
+The read-only production check passed. **Production Verified 16:30 IST:** the owner's real parcel summary
+(#348, ORD-2026-000592) and Sales/Customers/Payments CSVs (#350–352) were recorded once each, with the correct
+period, rows, ₹ totals, role, scope and IP.
 **No migration:** it uses the 36A AuditLog columns. 36C–36E not started.
 
 ### What was built

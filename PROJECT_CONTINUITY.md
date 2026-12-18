@@ -86,7 +86,7 @@ safeguard passes: consent YES, a valid WhatsApp number, permission, not cancelle
 | 35 | Admin on/off switches for confirmation / dispatch | **Production Verified** 2026-12-18 | `e605cf3` |
 | 32 (change) | Staff Resend for pre-go-live orders | **Production Verified** 2026-12-18: real Resend msg #145 (dispatch, order created 14 Dec 09:52 IST, before go-live) → DELIVERED (owner + read-only check) | `a7e5c76` |
 | 36A | Developer section + order download history (Admin only) | **Production Verified** 2026-12-18 15:24 IST: owner's real Excel download (row #345: 517 rows, ₹7,00,120, all filters) shown in Developer. Stored IP = left-most X-Forwarded-For (client, then Vercel/AWS, then Render/Cloudflare); **owner confirmed it matches their own IP** | `463580a` |
-| 36B | Reports CSV + parcel summary PDF download history | **Deployed** 2026-12-18 ~16:10 IST (tests 231/231). Read-only check: 35 migrations / 0 failed, WhatsApp unchanged. Awaiting the owner's in-app check | `77b98da` |
+| 36B | Reports CSV + parcel summary PDF download history | **Production Verified** 2026-12-18 16:30 IST: owner's real downloads recorded. Parcel summary #348 (ORD-2026-000592); Sales CSV #350 (51 rows, ₹65,150), Customers #351 (5 rows), Payments #352 (3 rows, ₹3,100); all This Month, Admin, scope All, IP present, one record each. WhatsApp unchanged (153 msgs, switches ON) | `77b98da` |
 
 `PHASE30_TODO.md` exists locally (untracked). It's left untouched on the owner's instruction.
 
@@ -108,7 +108,6 @@ safeguard passes: consent YES, a valid WhatsApp number, permission, not cancelle
 | Item | Waiting for |
 |---|---|
 | Phase 36A prerequisite: Neon storage check | **Done 2026-12-18:** Free plan, 0.17 GB of 1 GB used; compute 40.32 of 100 CU-hrs |
-| Phase 36B production check: owner exports one Reports CSV + opens one Parcel Summary, then sees both in Developer | Owner |
 | Fix 2 pre-existing 500-vs-400 issues (non-numeric order id; malformed JSON body) | Owner decision |
 | Commit + push the Resend-for-old-orders change | Owner GO |
 | Commit the local doc updates (`PHASE32_TODO.md`, this file) and the `ResendMessageDialog.tsx` lint fix | Owner GO |
@@ -179,6 +178,6 @@ There are no WhatsApp activation approvals pending: both types are ON, by the ow
   - 35 migrations / 0 failed; AuditLog 345 rows (1 download, #345 from 36A).
   - WhatsApp switches ON/ON; outbound 153, max id 153 (no new messages); one SENT→READ (normal webhook).
   - Order 593 · Customer 532 · Payment 186.
-- **Next:** the owner tests in the app (one Reports CSV + one Parcel Summary → Developer). 36C–36E not approved.
+- **Production Verified 16:30 IST:** parcel summary #348 + Sales/Customers/Payments CSV #350–352 recorded correctly. 36C–36E not approved.
   The 2 pre-existing 500-vs-400 issues need an owner decision.
 
