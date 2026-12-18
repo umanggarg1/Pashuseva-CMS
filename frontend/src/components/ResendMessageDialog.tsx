@@ -100,10 +100,12 @@ export default function ResendMessageDialog({
   const [error, setError] = useState<string | null>(null);
   const submitting = useRef(false);
 
-  const [loading, setLoading] = useState(false);
+  // Starts "loading" when the dialog is opened at mount (the preview is fetched right away).
+  const [loading, setLoading] = useState(open);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  // Always a FRESH preview from the server (never a cached one).
+  // Always a FRESH preview from the server (never a cached one). Used to reload after a
+  // change was detected; the first load when the dialog opens is the effect below.
   const loadPreview = useCallback(async () => {
     setPreview(null);
     setLoadError(null);
@@ -117,14 +119,30 @@ export default function ResendMessageDialog({
     }
   }, [orderId, type]);
 
+  // Each time the dialog opens: a clean form (reset while rendering, when `open` changes,
+  // per React's "adjusting state when a prop changes"), then a fresh preview.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setReason('');
+      setNote('');
+      setChangedNotice(false);
+      setError(null);
+      setPreview(null);
+      setLoadError(null);
+      setLoading(true);
+    }
+  }
   useEffect(() => {
     if (!open) return;
-    setReason('');
-    setNote('');
-    setChangedNotice(false);
-    setError(null);
-    loadPreview();
-  }, [open, loadPreview]);
+    // State is set only in the request's callbacks (the "loading started" state was set on open, above).
+    messagingApi
+      .resendPreview(orderId, type)
+      .then((p) => setPreview(p))
+      .catch((err) => setLoadError(err instanceof ApiError ? err.message : 'Could not load the preview.'))
+      .finally(() => setLoading(false));
+  }, [open, orderId, type]);
 
   const resend = useMutation({
     retry: retryNetworkErrors,
