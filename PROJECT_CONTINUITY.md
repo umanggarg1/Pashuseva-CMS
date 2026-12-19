@@ -88,7 +88,7 @@ safeguard passes: consent YES, a valid WhatsApp number, permission, not cancelle
 | 36A | Developer section + order download history (Admin only) | **Production Verified** 2026-12-18 15:24 IST: owner's real Excel download (row #345: 517 rows, ₹7,00,120, all filters) shown in Developer. Stored IP = left-most X-Forwarded-For (client, then Vercel/AWS, then Render/Cloudflare); **owner confirmed it matches their own IP** | `463580a` |
 | 36B | Reports CSV + parcel summary PDF download history | **Production Verified** 2026-12-18 16:30 IST: owner's real downloads recorded. Parcel summary #348 (ORD-2026-000592); Sales CSV #350 (51 rows, ₹65,150), Customers #351 (5 rows), Payments #352 (3 rows, ₹3,100); all This Month, Admin, scope All, IP present, one record each. WhatsApp unchanged (153 msgs, switches ON) | `77b98da` |
 | 36C | Login & Security History (sign-ins ok/failed/denied, passwords, account / role / permission / team changes) in Developer → Security & Login | **Production Verified** 2026-12-18 17:32 IST: the owner's sign-in (row #353, Admin, IP 122.176.71.131) shown in Security & Login. No password text in any row. WhatsApp ON/ON, 153 msgs. Deployed 17:26–17:28, no migration | `b7c5000` |
-| 36D | Employee Activity timeline (Developer tab, CSV export ≤ 10,000 rows recorded in Download History, View activity link on Employees) | **Built + tested locally 2026-12-19, NOT committed or deployed.** No migration. 36D 62/62 API + 30/30 browser; 36A–36C regression 366/366. Waiting for owner GO | — |
+| 36D | Employee Activity timeline (Developer tab, CSV export ≤ 10,000 rows recorded in Download History, View activity link on Employees) | **Deployed** 2026-12-19 ~10:31–10:34 IST, no migration. Read-only check 10:35: data unchanged, WhatsApp ON/ON, 155 msgs. Waiting for the owner's check of Employee Activity + View activity | `e4e4f1b` |
 
 `PHASE30_TODO.md` exists locally (untracked). It's left untouched on the owner's instruction.
 
@@ -111,7 +111,7 @@ safeguard passes: consent YES, a valid WhatsApp number, permission, not cancelle
 |---|---|
 | Phase 36A prerequisite: Neon storage check | **Done 2026-12-18:** Free plan, 0.17 GB of 1 GB used; compute 40.32 of 100 CU-hrs |
 | Show Brave by name (store `Sec-CH-UA` brands; see `PHASE36_TODO.md` section 3) | Idea only: kept in docs, **not to be built now** (owner, 2026-12-18) |
-| Phase 36D: backup, then commit + push (with local doc commits `e796b40`, `cbe3e88`, `7f6bd58`) | **GO given 2026-12-19; backup done 10:30 IST** |
+| Phase 36D: owner checks Developer → Employee Activity, Employees → View activity, one Export CSV | Owner (deployed 10:32 IST) |
 | Scrub a permanently deleted customer's old values from `CustomerActivity.metadata` / older Trash rows (found in 36D; 36D already hides them) | Owner decision |
 | Fix 2 pre-existing 500-vs-400 issues (non-numeric order id; malformed JSON body) | Owner decision |
 | Commit + push the Resend-for-old-orders change | Owner GO |
@@ -217,4 +217,11 @@ There are no WhatsApp activation approvals pending: both types are ON, by the ow
 - Next: on the owner's GO, take a backup, commit, push. Then the owner opens Developer → Employee Activity, tries
   View activity from Employees, and does one Export CSV (it should appear in Download History as "Activity log · CSV").
 - Not bundled: the 2 pre-existing 500-vs-400 fixes, the Brave idea, and the purged-customer metadata scrub. 36E not approved.
+
+## Session handoff — 2026-12-19 ~10:36 IST (Phase 36D deployed)
+
+- Backup `pashuseva-full-2026-12-19_1030IST-prePhase36D.dump` (SHA256 `c8f379bc…3c1157b2`); restore identical on all 36 checks. Container and credentials removed.
+- `e4e4f1b` + docs `e796b40`, `cbe3e88`, `7f6bd58` pushed 10:31:42 IST. Vercel live 10:32:12. Render restarted ~10:33:37 (no migration).
+- Read-only check 10:35 IST: nothing changed. WhatsApp switches ON/ON, outbound 155.
+- Pending: the owner's in-app check. 36E not approved. Not deployed, on purpose: the purged-customer metadata scrub and the 2 pre-existing 500-vs-400 fixes.
 

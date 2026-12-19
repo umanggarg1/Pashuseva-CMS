@@ -1,6 +1,6 @@
 # Phase 36 — Developer Control Center (Overview / Proposal)
 
-**Status: 36A Deployed + Production Verified 2026-12-18 (commit `463580a`; section 10). 36B Deployed + Production Verified 2026-12-18, commit `77b98da` (section 11). 36C Deployed + Production Verified 2026-12-18, commit `b7c5000` (section 12). 36D approved 2026-12-19, deploying after backup `…1030IST-prePhase36D.dump` (section 14). 36E Planned, not approved.**
+**Status: 36A Deployed + Production Verified 2026-12-18 (commit `463580a`; section 10). 36B Deployed + Production Verified 2026-12-18, commit `77b98da` (section 11). 36C Deployed + Production Verified 2026-12-18, commit `b7c5000` (section 12). 36D Deployed 2026-12-19 ~10:31–10:34 IST, commit `e4e4f1b` (section 14); waiting for the owner's in-app check. 36E Planned, not approved.**
 Source: the owner's pasted "Developer Tab / Developer Control Center" proposal, checked against
 the code as it is at commit `28ceb9b`.
 
@@ -607,6 +607,20 @@ already exist**. No new logging, no new tables, no migration, no change to any e
 
 **Status: Approved for production by the owner 2026-12-19.** Backup first: `pashuseva-full-2026-12-19_1030IST-prePhase36D.dump`
 (SHA256 `c8f379bc…3c1157b2`). The restore test was identical to production on all 36 checks.
+
+**Deployed** 2026-12-19:
+- Commit `e4e4f1b` pushed 10:31:42 IST, with doc commits `e796b40`, `cbe3e88`, `7f6bd58`.
+- Vercel was live at 10:32:12: the bundle has `EmployeeActivity` and "View activity".
+- Render restarted ~10:33:37 (template refresh time). No migration.
+
+Read-only check 10:35 IST, the same as before the push:
+- 35 migrations / 0 failed;
+- Order 595, Customer 534, Payment 186, User 48;
+- AuditLog: 344 older + 10 DOWNLOAD + 1 SECURITY rows;
+- activity rows: Order 3,086, Customer 1,232, Product 59 (timeline total 4,732);
+- WhatsApp switches ON/ON; outbound 155, max id 155: DELIVERED 20, READ 6, SENT 5, SKIPPED 124;
+- 20 templates APPROVED.
+
 The owner's decisions (2026-12-18), all as recommended:
 1. One **Employee Activity** tab (Person = Everyone or one person).
 2. CSV export of the filtered list, ≤ 10,000 rows, each export recorded in Download History.
