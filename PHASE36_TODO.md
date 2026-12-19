@@ -1,6 +1,6 @@
 # Phase 36 — Developer Control Center (Overview / Proposal)
 
-**Status: 36A Deployed + Production Verified 2026-12-18 (commit `463580a`; section 10). 36B Deployed + Production Verified 2026-12-18, commit `77b98da` (section 11). 36C Deployed + Production Verified 2026-12-18, commit `b7c5000` (section 12). 36D Deployed 2026-12-19 ~10:31–10:34 IST, commit `e4e4f1b` (section 14); waiting for the owner's in-app check. 36E Planned, not approved.**
+**Status: 36A Deployed + Production Verified 2026-12-18 (commit `463580a`; section 10). 36B Deployed + Production Verified 2026-12-18, commit `77b98da` (section 11). 36C Deployed + Production Verified 2026-12-18, commit `b7c5000` (section 12). 36D Deployed + Production Verified 2026-12-19, commit `e4e4f1b` (section 14). 36E Planned, not approved.**
 Source: the owner's pasted "Developer Tab / Developer Control Center" proposal, checked against
 the code as it is at commit `28ceb9b`.
 
@@ -620,6 +620,13 @@ Read-only check 10:35 IST, the same as before the push:
 - activity rows: Order 3,086, Customer 1,232, Product 59 (timeline total 4,732);
 - WhatsApp switches ON/ON; outbound 155, max id 155: DELIVERED 20, READ 6, SENT 5, SKIPPED 124;
 - 20 templates APPROVED.
+
+**Production Verified 11:00 IST:** the owner's Export CSV is Download History row #356:
+- "Downloaded activity log (CSV)", SUCCESS, Administrator / Admin, IP 122.176.71.131;
+- 4,732 rows (= every activity row at the time, not cut), 814 KB, 0.9 s;
+- filters: all dates, everyone, all areas, all results.
+
+No other new rows. WhatsApp switches ON/ON, outbound 155, migrations 35.
 
 The owner's decisions (2026-12-18), all as recommended:
 1. One **Employee Activity** tab (Person = Everyone or one person).
