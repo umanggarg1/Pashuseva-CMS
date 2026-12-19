@@ -4,7 +4,13 @@ import { PERMISSION_MODULES } from './permissions';
 // All times are stored in UTC and shown in IST (Asia/Kolkata, no daylight saving).
 
 export type DownloadFormat = 'EXCEL' | 'PDF' | 'CSV';
-export type DownloadSource = 'ORDERS' | 'SALES_REPORT' | 'CUSTOMERS_REPORT' | 'PAYMENTS_REPORT' | 'PARCEL_SUMMARY';
+export type DownloadSource =
+  | 'ORDERS'
+  | 'SALES_REPORT'
+  | 'CUSTOMERS_REPORT'
+  | 'PAYMENTS_REPORT'
+  | 'PARCEL_SUMMARY'
+  | 'ACTIVITY_LOG';
 export type DownloadResult = 'SUCCESS' | 'FAILED' | 'DENIED';
 export type DownloadScope = 'ALL' | 'TEAM' | 'OWN';
 
@@ -158,6 +164,7 @@ export const SOURCE_LABEL: Record<DownloadSource, string> = {
   CUSTOMERS_REPORT: 'Customers report',
   PAYMENTS_REPORT: 'Payments report',
   PARCEL_SUMMARY: 'Parcel summary',
+  ACTIVITY_LOG: 'Activity log',
 };
 
 // Same labels as the Reports page's period picker (Reports.tsx RANGE_OPTIONS).
@@ -209,6 +216,24 @@ export function settingsItems(row: DownloadRow): { label: string; value: string 
     }
     case 'PARCEL_SUMMARY':
       return [{ label: 'Order', value: row.orderNumber ?? (row.recordId ? `Order id ${row.recordId}` : 'Not recorded') }];
+    case 'ACTIVITY_LOG': {
+      // Phase 36D: the Employee Activity filters used for the export.
+      const f = row.filters ?? {};
+      const from = str(f.from);
+      const to = str(f.to);
+      const period =
+        from || to
+          ? `${from ? formatIst(from) : 'start'} – ${to ? formatIst(new Date(new Date(to).getTime() - 1).toISOString()) : 'now'}`
+          : 'All dates';
+      const area = str(f.area);
+      const result = str(f.result);
+      return [
+        { label: 'Period', value: period },
+        { label: 'Person', value: str(f.userName) ?? (str(f.userId) ? `Employee #${str(f.userId)}` : 'Everyone') },
+        { label: 'Area', value: area && area !== 'all' ? (AREA_LABEL[area as ActivityArea] ?? area) : 'All areas' },
+        { label: 'Result', value: result && result !== 'all' ? (RESULT_LABEL[result as DownloadResult] ?? result) : 'All results' },
+      ];
+    }
     default: {
       const f = filterText(row.filters);
       return [
@@ -441,3 +466,136 @@ export function actorText(r: SecurityRow): { name: string; sub: string } {
   if (r.email) return { name: r.email, sub: 'Email typed' };
   return { name: 'Unknown', sub: r.beforeHistory ? 'Automatic' : 'Not signed in' };
 }
+
+// ── Phase 36D: Employee Activity ────────────────────────────────────────────
+
+export type ActivityArea = 'ORDERS' | 'CUSTOMERS' | 'PRODUCTS' | 'DOWNLOADS' | 'SECURITY' | 'TRASH' | 'WHATSAPP' | 'OTHER';
+
+export const AREA_LABEL: Record<ActivityArea, string> = {
+  ORDERS: 'Orders',
+  CUSTOMERS: 'Customers',
+  PRODUCTS: 'Products',
+  DOWNLOADS: 'Downloads',
+  SECURITY: 'Sign-in & security',
+  TRASH: 'Trash',
+  WHATSAPP: 'WhatsApp admin',
+  OTHER: 'Other',
+};
+
+export interface ActivityRecord {
+  type: 'order' | 'customer' | 'product' | 'employee';
+  id: number;
+  label: string;
+  state: 'ACTIVE' | 'IN_TRASH' | 'DELETED';
+  link: string | null;
+}
+
+export interface ActivityRow {
+  key: string;
+  area: ActivityArea;
+  id: number;
+  createdAt: string;
+  userId: number | null;
+  actorName: string | null;
+  actorRole: string | null;
+  // true: name/role stored when it happened (downloads, security); false: current.
+  actorAtTheTime: boolean;
+  actorDeleted: boolean;
+  what: string;
+  record: ActivityRecord | null;
+  details: Record<string, unknown> | null;
+  // A permanently deleted customer's personal details are not shown.
+  detailsHidden: boolean;
+  result: DownloadResult | null;
+  ip: string | null;
+  device: string | null;
+}
+
+export interface ActivityListResponse {
+  data: ActivityRow[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+const ACTIVITY_DETAIL_LABEL: Record<string, string> = {
+  change: 'Change',
+  from: 'From',
+  to: 'To',
+  source: 'Source',
+  format: 'Format',
+  filters: 'Settings',
+  dataScope: 'Data scope',
+  rowCount: 'Rows',
+  totalAmount: 'Total amount',
+  fileSizeBytes: 'File size',
+  durationMs: 'Time taken (ms)',
+  orderNumber: 'Order',
+  customerName: 'Customer',
+  productName: 'Product',
+  expiresAt: 'In Trash until',
+  reason: 'Reason',
+  event: 'Event',
+  email: 'Email typed',
+  details: 'What changed',
+  error: 'Error',
+  type: 'Message type',
+  messageId: 'Message id',
+  before: 'Before',
+  after: 'After',
+  wasPaused: 'Was paused',
+  updated: 'Updated',
+  decision: 'Decision',
+  matching: 'Matching rows',
+  truncated: 'Cut at 10,000 rows',
+};
+
+function activityValue(v: unknown): string {
+  if (v === null || v === undefined || v === '') return '—';
+  if (Array.isArray(v)) return v.length ? v.map(activityValue).join(', ') : 'None';
+  if (typeof v === 'object') {
+    const o = v as Record<string, unknown>;
+    // A first value (nothing before) shows just the new value.
+    if ('from' in o && 'to' in o) {
+      if (o.from === null || o.from === undefined || o.from === '') return activityValue(o.to);
+      return `${activityValue(o.from)} → ${activityValue(o.to)}`;
+    }
+    return Object.entries(o)
+      .map(([k, x]) => `${ACTIVITY_DETAIL_LABEL[k] ?? k}: ${activityValue(x)}`)
+      .join(' · ');
+  }
+  if (typeof v === 'boolean') return v ? 'Yes' : 'No';
+  return String(v);
+}
+
+// The stored details as label/value pairs (ids that only point at the record are skipped).
+export function activityDetailItems(row: ActivityRow): { label: string; value: string }[] {
+  if (!row.details) return [];
+  return Object.entries(row.details)
+    .filter(([k]) => !['orderId', 'customerId', 'productId'].includes(k))
+    .map(([k, v]) => ({ label: ACTIVITY_DETAIL_LABEL[k] ?? k, value: activityValue(v) }));
+}
+
+// One line for the table: the change for order edits, else the first detail.
+export function activitySummary(row: ActivityRow): string {
+  const items = activityDetailItems(row);
+  const change = items.find((i) => i.label === 'Change');
+  if (change) return change.value;
+  if (row.area === 'SECURITY' && row.details?.reason) return REASON_LABEL[String(row.details.reason)] ?? String(row.details.reason);
+  if (row.area === 'DOWNLOADS' && row.details?.rowCount !== undefined) return `${row.details.rowCount} rows`;
+  return '';
+}
+
+export function activityActor(row: ActivityRow): { name: string; sub: string } {
+  if (row.actorName) {
+    const role = row.actorRole ? roleLabel(row.actorRole) : '';
+    return { name: row.actorName, sub: role ? (row.actorAtTheTime ? role : `${role} (current)`) : '' };
+  }
+  return { name: row.area === 'SECURITY' ? 'Not signed in' : 'System', sub: '' };
+}
+
+export const RECORD_STATE_LABEL: Record<ActivityRecord['state'], string> = {
+  ACTIVE: '',
+  IN_TRASH: 'In Trash',
+  DELETED: 'Permanently deleted',
+};

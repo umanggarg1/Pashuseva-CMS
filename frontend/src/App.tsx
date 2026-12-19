@@ -37,6 +37,7 @@ const DeveloperLayout = lazy(() => import('./pages/developer/DeveloperLayout'));
 const DeveloperOverview = lazy(() => import('./pages/developer/DeveloperOverview'));
 const DownloadHistory = lazy(() => import('./pages/developer/DownloadHistory'));
 const SecurityHistory = lazy(() => import('./pages/developer/SecurityHistory'));
+const EmployeeActivity = lazy(() => import('./pages/developer/EmployeeActivity'));
 
 function AppShell() {
   const [searchOpen, setSearchOpen] = useState(false);
@@ -121,6 +122,7 @@ export default function App() {
               <Route index element={<DeveloperOverview />} />
               <Route path="downloads" element={<DownloadHistory />} />
               <Route path="security" element={<SecurityHistory />} />
+              <Route path="activity" element={<EmployeeActivity />} />
             </Route>
           </Route>
         </Route>

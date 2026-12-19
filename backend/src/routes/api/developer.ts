@@ -15,5 +15,8 @@ router.get('/downloads', asyncHandler(developerController.downloads));
 router.get('/downloads/employees', asyncHandler(developerController.downloadEmployees));
 router.get('/security', asyncHandler(developerController.security));
 router.get('/security/people', asyncHandler(developerController.securityPeople));
+// Phase 36D: Employee Activity (the Person filter reuses /security/people).
+router.get('/activity', asyncHandler(developerController.activity));
+router.get('/activity/export', asyncHandler(developerController.activityExport));
 
 export default router;

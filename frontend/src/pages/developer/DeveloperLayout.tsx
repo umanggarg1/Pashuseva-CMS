@@ -8,6 +8,7 @@ const TABS = [
   { to: '/developer', label: 'Overview', end: true },
   { to: '/developer/downloads', label: 'Download History', end: false },
   { to: '/developer/security', label: 'Security & Login', end: false },
+  { to: '/developer/activity', label: 'Employee Activity', end: false },
 ];
 
 export default function DeveloperLayout() {
@@ -15,7 +16,7 @@ export default function DeveloperLayout() {
     <div className="space-y-4">
       <div>
         <PageHeader title="Developer" />
-        <p className="text-sm text-muted-foreground">Admin only. Technical monitoring, staff download history and sign-in / security history.</p>
+        <p className="text-sm text-muted-foreground">Admin only. Technical monitoring, downloads, sign-in / security history and employee activity.</p>
       </div>
       <nav className="flex gap-1 border-b" aria-label="Developer sections">
         {TABS.map((t) => (

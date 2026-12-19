@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -243,6 +244,12 @@ export default function Employees() {
                 </TableCell>
                 <TableCell className="flex flex-wrap justify-end gap-2">
                   <EditEmployeeDialog user={user} isAdmin={currentUser?.role === 'ADMIN'} />
+                  {/* Phase 36D: Admin only, like the Developer section it opens. */}
+                  {currentUser?.role === 'ADMIN' && (
+                    <Button variant="outline" size="sm" asChild>
+                      <Link to={`/developer/activity?userId=${user.id}`}>View activity</Link>
+                    </Button>
+                  )}
                   {currentUser?.role === 'ADMIN' && user.role === 'EMPLOYEE' && (
                     <ManageTeamsDialog employee={user} managers={managers} />
                   )}

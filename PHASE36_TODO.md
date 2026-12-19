@@ -1,6 +1,6 @@
 # Phase 36 — Developer Control Center (Overview / Proposal)
 
-**Status: 36A Deployed + Production Verified 2026-12-18 (commit `463580a`; section 10). 36B Deployed + Production Verified 2026-12-18, commit `77b98da` (section 11). 36C Deployed + Production Verified 2026-12-18, commit `b7c5000` (section 12). 36D–36E Planned, not approved.**
+**Status: 36A Deployed + Production Verified 2026-12-18 (commit `463580a`; section 10). 36B Deployed + Production Verified 2026-12-18, commit `77b98da` (section 11). 36C Deployed + Production Verified 2026-12-18, commit `b7c5000` (section 12). 36D approved 2026-12-19, deploying after backup `…1030IST-prePhase36D.dump` (section 14). 36E Planned, not approved.**
 Source: the owner's pasted "Developer Tab / Developer Control Center" proposal, checked against
 the code as it is at commit `28ceb9b`.
 
@@ -519,4 +519,150 @@ Test-side mistakes fixed (not app bugs):
 
 The owner uses **Brave**, but it is shown as "Chrome". Brave deliberately sends exactly Chrome's User-Agent
 (privacy: it blends in with Chrome users), so nothing in the stored text can tell them apart. A later improvement, **kept in docs only on the owner's instruction, not to be built now** (section 3, "Useful later"), is to also store the browser's `Sec-CH-UA` brand list, which Chromium browsers send to HTTPS sites.
+
+## 13. Phase 36D: Employee Activity Timeline (plan; approved 2026-12-18 with all 3 recommendations, built: see section 14)
+
+### Goal
+Admin only: one place to see **everything a staff member did, in time order**, built **only from records that
+already exist**. No new logging, no new tables, no migration, no change to any existing screen or WhatsApp.
+
+### Sources (checked against a local copy of the production backup, 2026-12-18)
+
+| Source | Rows | What it adds to the timeline | Actor |
+|---|---|---|---|
+| `OrderActivity` | ~3,070 | Order created, status / delivery / payment / products / charges / employee changes (with old → new values), cancel, Trash, restore | `createdById` |
+| `CustomerActivity` | ~1,230 | Customer created, name / phone / address updated, assigned / reassigned / unassigned, deactivated / reactivated, note added, WhatsApp consent recorded, Trash, restore | `createdById` |
+| `ProductActivity` | ~60 | Product created, price changed, stock updated (old → new) | `createdById` |
+| `AuditLog` | ~350 + growing | Downloads (36A/36B), sign-ins and account changes (36C), deletes / restores / permanent deletes, WhatsApp admin actions (resend, resume, switches, template refresh, resolve) | `userId` |
+
+**Left out on purpose (they would show the same action twice):**
+- `StockHistory`: stock moves from orders, already shown as the order event.
+- `DeliveryTracking`: the same as the "Delivery status changed" order events.
+- `Payment`: the same as "Payment added / reversed".
+- Notes: the same as "Note added".
+
+**Not an employee action, so not shown:** automatic WhatsApp messages. They stay in WhatsApp Messaging; a staff
+*Resend* is shown, from its AuditLog row.
+
+### What the page does (Developer → **Employee Activity**, one new tab)
+- **Person:** Everyone, or one employee (deleted accounts included). Everyone = the "all activity" view from section 8.
+- **Area filter:**
+  - Orders, Customers, Products;
+  - Downloads, Sign-in & security, Trash (delete / restore);
+  - WhatsApp admin.
+- **Result filter** (only downloads and security rows have one; the other activity is always a completed action).
+- **Date presets** (Today / Yesterday / 7 days / 30 days / Custom), times in IST, **newest first**, 25 per page.
+- Each line shows:
+  - the time;
+  - who did it;
+  - the area;
+  - what happened (the stored text, e.g. "Delivery status changed: Shipped → Delivered");
+  - the record, as a link to the order, customer or product, or "in Trash" / "permanently deleted".
+- A details dialog shows the stored old/new values and metadata. For download and security rows it reuses the 36A/36C details.
+- **Name and role at the time:** 36A/36B/36C rows stored them. Order, customer and product activity rows did not,
+  so those show the **current** name and role, labelled as such. This can't be recovered for old rows.
+- **Export CSV of the filtered list:**
+  - made on the server, capped at 10,000 rows;
+  - the export itself is recorded in Download History (new type "Activity log", like 36A/36B).
+- From an employee's line, a "View activity" link opens the page filtered to that person.
+
+### Effect
+- **Database:** no new rows except one Download History row per export. No migration.
+- **Speed:**
+  - one read-only query that merges the four sources (`UNION ALL`, newest first, page by page) using the
+    existing `createdById` / `userId` indexes;
+  - fine at today's size (~5,000 rows in total);
+  - nothing else in the CRM gets slower: nothing new runs on normal staff actions.
+- **Risk:** low. Read-only, and Admin only.
+
+### Not in 36D
+- Recording record **views** (who opened which order/customer) or page visits: that is new logging. Decide separately.
+- Old/new values for customer edits where the existing text doesn't have them (section 3, "Useful later").
+- Activity counts on employee cards; System / Database info; moving WhatsApp Messaging; retention cleanup;
+  `findAuditAbout` fix: **36E**.
+- The Brave naming idea (section 3), and the 2 pre-existing 500-vs-400 issues.
+
+### Decisions for the owner (recommendation first)
+1. **One "Employee Activity" tab** with Person = Everyone or one person (recommended), or two tabs
+   (per-employee timeline + all-activity).
+2. **Export:** CSV, capped at 10,000 rows, and recorded in Download History (recommended), or no export.
+3. **"View activity" link from the Employees page** (Admin only): yes (recommended) or no.
+
+### Testing plan (same as 36A–36C)
+- Local only, on a fresh copy of the production backup.
+- API and browser suites:
+  - every source appears once, with no duplicates;
+  - order matches the database;
+  - every filter and their combinations;
+  - IST times and pagination;
+  - links to records;
+  - deleted / purged accounts and records;
+  - export rows equal the screen's filtered list, and the export is recorded once;
+  - Admin-only access (Manager / Employee / logged out refused);
+  - WhatsApp data identical before and after.
+- 36A / 36B / 36C suites re-run as regression.
+- Then a backup and your separate GO before any commit or push.
+
+## 14. Phase 36D: completion record (2026-12-19)
+
+**Status: Approved for production by the owner 2026-12-19.** Backup first: `pashuseva-full-2026-12-19_1030IST-prePhase36D.dump`
+(SHA256 `c8f379bc…3c1157b2`). The restore test was identical to production on all 36 checks.
+The owner's decisions (2026-12-18), all as recommended:
+1. One **Employee Activity** tab (Person = Everyone or one person).
+2. CSV export of the filtered list, ≤ 10,000 rows, each export recorded in Download History.
+3. A **View activity** link for Admins on the Employees page.
+
+**No migration, no new logging** (only the export's own Download History row), **no WhatsApp change**.
+
+### What was built
+
+| Part | Files |
+|---|---|
+| Read-only timeline: one `UNION ALL` query over `OrderActivity`, `CustomerActivity`, `ProductActivity`, `AuditLog`. Newest first, filters (person, area, result, dates), 25 per page. Records resolved to order number / customer / product / employee with their state (active, in Trash, permanently deleted) and a link while they exist | `backend/src/services/activity.service.ts` (new) |
+| CSV (11 columns, times in IST, BOM for Excel, every cell quoted, formula-like text neutralised with a leading apostrophe), capped at 10,000 newest rows; `X-Total-Count` tells the page when it was cut | `backend/src/services/activityExport.ts` (new) |
+| `GET /api/developer/activity`, `GET /api/developer/activity/export` (Admin only, like all of Developer). The export records **Download History type "Activity log" (CSV)**: SUCCESS, or FAILED if the file could not be made. A failed record never blocks the file | `developer.controller.ts`, `routes/api/developer.ts`, `schemas/developer.schema.ts`, `downloadLog.service.ts` (new type) |
+| Developer → **Employee Activity** tab: presets (default Last 30 days), Person / Area / Result, table, details dialog, Export CSV, `?userId=` in the address | `frontend/src/pages/developer/EmployeeActivity.tsx`, `components/developer/Activity*.tsx`, `lib/developer.ts`, `DeveloperLayout.tsx`, `App.tsx` |
+| Employees page: **View activity** (Admin only) on every account row. Nothing else on the page changed | `frontend/src/pages/Employees.tsx` |
+| Download History shows "Activity log · CSV" with its settings (period, person, area, result) and a type filter | `frontend/src/lib/developer.ts` |
+
+Details worth knowing:
+- **Areas:**
+  - Orders, Customers, Products;
+  - Downloads, Sign-in & security;
+  - Trash (delete / restore / permanent delete rows);
+  - WhatsApp admin (resend, resume, switches, template refresh, resolve);
+  - Other (none today).
+- **Person:** what that person did, plus failed sign-in attempts on their own account (nobody was signed in).
+- **Result:** only download and security rows have one; every other row is a completed action, shown as Success.
+- **Role "(current)":** order, customer and product activity never stored the role at the time, so the current role
+  is shown and marked. Download and security rows show the name and role at the time.
+- **Privacy:** for a **permanently deleted customer**, the old details (e.g. phone numbers in "Phone numbers updated",
+  the stored customer name on Trash rows) are **not shown** on screen or in the CSV. A note says so.
+- **Found (pre-existing, not changed):** permanent customer deletion anonymises the customer, but keeps their old
+  values inside `CustomerActivity.metadata` (phone / address / name changes) and the customer name in older Trash
+  `AuditLog` rows. 36D hides them. Scrubbing them in the database is an owner decision (data-retention fix,
+  e.g. in 36E).
+
+Performance (local): the list in about 7 ms and a 10,000-row export in about 0.1 s, with ~10,700 rows.
+
+### Tests (local only: fresh copies of the `e_prod` production-backup restore, dropped afterwards)
+
+| Suite | Result |
+|---|---|
+| **New:** 36D API. Access 5 (Manager / Employee / logged out refused, refused exports not recorded, Employees list unchanged). Completeness 12 (total and each area equal the database, every page walked: no duplicates, nothing missing, newest first). Filters 12. Content 13 (old → new values, record links and states, purged-customer hiding, role at the time vs current, no password text). Export 18 (rows = filtered list, IST, BOM, formula safety, recorded once with settings, 10,000 cap marked as cut, failing record never blocks, invalid → 400). Read-only + WhatsApp 2 | **62 / 62** |
+| **New:** 36D browser: Employees link 4, Employee Activity page 14, export + Download History 7, access 3, mobile 2 | **30 / 30** |
+| Regression: 36A API / browser | 36 / 36 · 20 / 20 |
+| Regression: 36B API / browser | 26 / 26 · 18 / 18 |
+| Regression: 36B extended API / browser | 92 / 92 · 39 / 39 |
+| Regression: 36C API / browser | 103 / 103 · 32 / 32 |
+
+tsc (both sides), vite build and eslint on all changed files are clean (one existing warning in `Employees.tsx`,
+not from 36D). No invisible characters. No requests outside localhost. WhatsApp data identical before and after.
+
+Test-side mistakes fixed (not app bugs):
+- The test took the newest sign-in instead of the admin's.
+- `fetch().text()` drops the BOM.
+- After "back", the page is on its default period, so the file was compared with the screen's count.
+
+Polish during testing: a first value with nothing before now shows as just the value, not "— → value".
 

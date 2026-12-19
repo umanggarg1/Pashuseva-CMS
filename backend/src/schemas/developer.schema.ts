@@ -8,7 +8,7 @@ export const downloadHistoryQuerySchema = z.object({
   to: z.coerce.date().optional(),
   userId: z.coerce.number().int().positive().optional(),
   source: z
-    .enum(['all', 'ORDERS', 'SALES_REPORT', 'CUSTOMERS_REPORT', 'PAYMENTS_REPORT', 'PARCEL_SUMMARY'])
+    .enum(['all', 'ORDERS', 'SALES_REPORT', 'CUSTOMERS_REPORT', 'PAYMENTS_REPORT', 'PARCEL_SUMMARY', 'ACTIVITY_LOG'])
     .default('all'),
   format: z.enum(['all', 'EXCEL', 'PDF', 'CSV']).default('all'),
   scope: z.enum(['all', 'ALL', 'TEAM', 'OWN']).default('all'),
@@ -53,6 +53,20 @@ export const securityHistoryQuerySchema = z.object({
 });
 
 export type SecurityHistoryQuery = z.infer<typeof securityHistoryQuerySchema>;
+
+// Phase 36D: Developer → Employee Activity filters (the CSV export takes the
+// same ones, without page / pageSize). userId = the person who did it.
+export const activityQuerySchema = z.object({
+  from: z.coerce.date().optional(),
+  to: z.coerce.date().optional(),
+  userId: z.coerce.number().int().positive().optional(),
+  area: z.enum(['all', 'ORDERS', 'CUSTOMERS', 'PRODUCTS', 'DOWNLOADS', 'SECURITY', 'TRASH', 'WHATSAPP', 'OTHER']).default('all'),
+  result: z.enum(['all', 'SUCCESS', 'FAILED', 'DENIED']).default('all'),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(25),
+});
+
+export type ActivityQuery = z.infer<typeof activityQuerySchema>;
 
 // Phase 36B: the Reports page makes its CSV files in the browser, then reports
 // the download here (POST /api/reports/download-log). Strict and bounded: only

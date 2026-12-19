@@ -10,7 +10,14 @@ import logger from '../logger';
 export const DOWNLOAD_MODULE = 'DOWNLOAD';
 
 // What was downloaded. ORDERS = the Orders page Excel/PDF export (36A).
-export type DownloadSource = 'ORDERS' | 'SALES_REPORT' | 'CUSTOMERS_REPORT' | 'PAYMENTS_REPORT' | 'PARCEL_SUMMARY';
+export type DownloadSource =
+  | 'ORDERS'
+  | 'SALES_REPORT'
+  | 'CUSTOMERS_REPORT'
+  | 'PAYMENTS_REPORT'
+  | 'PARCEL_SUMMARY'
+  // Phase 36D: Developer → Employee Activity → Export CSV.
+  | 'ACTIVITY_LOG';
 export type DownloadFormat = 'EXCEL' | 'PDF' | 'CSV';
 export type DownloadResult = 'SUCCESS' | 'FAILED' | 'DENIED';
 // The downloader's effective Data Scope (utils/dataScope.ts): ALL = everything,
@@ -25,6 +32,7 @@ export const DOWNLOAD_ACTIONS: Record<DownloadSource, Partial<Record<DownloadFor
   CUSTOMERS_REPORT: { CSV: 'Downloaded customers report (CSV)' },
   PAYMENTS_REPORT: { CSV: 'Downloaded payments report (CSV)' },
   PARCEL_SUMMARY: { PDF: 'Opened parcel summary (PDF)' },
+  ACTIVITY_LOG: { CSV: 'Downloaded activity log (CSV)' },
 };
 
 export const ACTION_INFO: Record<string, { source: DownloadSource; format: DownloadFormat }> = Object.fromEntries(
