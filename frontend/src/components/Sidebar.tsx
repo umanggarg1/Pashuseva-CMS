@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { LayoutDashboard, Users, ShoppingCart, Package, UserCog, BarChart3, Trash2, MessageCircle, Code2 } from 'lucide-react';
+import { LayoutDashboard, Users, ShoppingCart, Package, UserCog, BarChart3, Trash2, Code2 } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
 import { useCurrentUser, hasPermission, type Role } from '@/lib/auth';
@@ -51,7 +51,7 @@ export function NavLinks({
     return true;
   });
 
-  // Phase 32 D6: Settings → WhatsApp Messaging, only for message:manage.
+  // Phase 32 D6 / 36E: WhatsApp Messaging (Developer tab), only for message:manage.
   const canManageMessaging = hasPermission(user, 'message:manage');
 
   return (
@@ -96,17 +96,19 @@ export function NavLinks({
           </Link>
         </>
       )}
-      {canManageMessaging && (
+      {/* Phase 36E: WhatsApp Messaging moved into Developer (the old Settings group is
+          gone; it had only that item). Admins reach it through Developer above; a
+          non-Admin granted message:manage gets a Developer item with only that tab. */}
+      {!isAdmin && canManageMessaging && (
         <>
           <div className="my-1 border-t" />
-          <p className="px-3 pt-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Settings</p>
           <Link
-            to="/settings/messaging"
+            to="/developer/messaging"
             onClick={onNavigate}
             className="flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
           >
-            <MessageCircle className="h-4 w-4" />
-            WhatsApp Messaging
+            <Code2 className="h-4 w-4" />
+            Developer
           </Link>
         </>
       )}

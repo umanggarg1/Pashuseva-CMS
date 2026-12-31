@@ -742,6 +742,8 @@ model AuditLog {
   @@index([createdAt])
   @@index([userId, createdAt])
   @@index([module, createdAt])
+  // Phase 36E: the Employee Trash detail history (findAuditAbout).
+  @@index([targetUserId])
 }
 
 // ── Phase 32: WhatsApp automation (PHASE32_TODO.md §5, §9, §12, §19) ───────────

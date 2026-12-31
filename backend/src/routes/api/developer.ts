@@ -18,5 +18,8 @@ router.get('/security/people', asyncHandler(developerController.securityPeople))
 // Phase 36D: Employee Activity (the Person filter reuses /security/people).
 router.get('/activity', asyncHandler(developerController.activity));
 router.get('/activity/export', asyncHandler(developerController.activityExport));
+// Phase 36E: read-only System Information and Database & Storage.
+router.get('/system', asyncHandler(developerController.system));
+router.get('/database', asyncHandler(developerController.database));
 
 export default router;

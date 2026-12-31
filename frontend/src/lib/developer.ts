@@ -599,3 +599,69 @@ export const RECORD_STATE_LABEL: Record<ActivityRecord['state'], string> = {
   IN_TRASH: 'In Trash',
   DELETED: 'Permanently deleted',
 };
+
+// ── Phase 36E: System Information and Database & Storage (read-only) ─────────
+
+export interface SystemInfo {
+  checkedAt: string;
+  server: {
+    commit: string | null;
+    branch: string | null;
+    environment: string | null;
+    startedAt: string;
+    uptimeSeconds: number;
+    nodeVersion: string;
+  };
+  database: {
+    version: string | null;
+    pingMs: number;
+    migrations: { total: number; applied: number };
+    latestMigration: { name: string; finishedAt: string | null } | null;
+  };
+  whatsapp: {
+    sendingEnabled: boolean;
+    provider: string | null;
+    orderConfirmation: boolean;
+    statusUpdate: boolean;
+  };
+}
+
+export type LogRetention = 'TWO_YEARS' | 'KEPT' | 'KEPT_BUSINESS' | 'KEPT_WHATSAPP';
+
+export interface DatabaseInfo {
+  checkedAt: string;
+  sizeBytes: number;
+  limitBytes: number;
+  tables: { name: string; rows: number; dataBytes: number; indexBytes: number; totalBytes: number }[];
+  logs: { key: string; label: string; rows: number; oldest: string | null; retention: LogRetention }[];
+  cleanup: { retentionYears: number; pastLimit: number; lastCheckedAt: string | null };
+}
+
+export const RETENTION_LABEL: Record<LogRetention, string> = {
+  TWO_YEARS: 'Kept 2 years, then deleted by the daily clean-up',
+  KEPT: 'Kept (not cleaned up)',
+  KEPT_BUSINESS: 'Kept (business history, never cleaned up)',
+  KEPT_WHATSAPP: 'Kept (not cleaned up)',
+};
+
+/** Frontend build info, set by vite.config.ts at build time (Vercel's commit). */
+export const FRONTEND_BUILD = { commit: __APP_COMMIT__, builtAt: __APP_BUILD_TIME__ };
+
+export function shortCommit(sha: string | null): string {
+  return sha ? sha.slice(0, 7) : 'Unknown';
+}
+
+export function uptimeText(seconds: number): string {
+  const d = Math.floor(seconds / 86400);
+  const h = Math.floor((seconds % 86400) / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  if (d > 0) return `${d} d ${h} h`;
+  if (h > 0) return `${h} h ${m} min`;
+  return `${m} min`;
+}
+
+/** Bytes as KB / MB / GB (database sizes). */
+export function sizeText(bytes: number): string {
+  if (bytes >= 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+  return formatBytes(bytes) ?? '';
+}

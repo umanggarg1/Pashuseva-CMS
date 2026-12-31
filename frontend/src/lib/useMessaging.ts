@@ -36,7 +36,7 @@ export function useOrderMessages(orderId: number) {
   });
 }
 
-/** Settings → WhatsApp Messaging: state, queue, templates (refreshes every 30 s). */
+/** Developer → WhatsApp Messaging: state, queue, templates (refreshes every 30 s). */
 export function useMessagingStatus() {
   return useQuery({
     queryKey: messagingKeys.status(),

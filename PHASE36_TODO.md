@@ -1,6 +1,6 @@
 # Phase 36 — Developer Control Center (Overview / Proposal)
 
-**Status: 36A Deployed + Production Verified 2026-12-18 (commit `463580a`; section 10). 36B Deployed + Production Verified 2026-12-18, commit `77b98da` (section 11). 36C Deployed + Production Verified 2026-12-18, commit `b7c5000` (section 12). 36D Deployed + Production Verified 2026-12-19, commit `e4e4f1b` (section 14). 36E Planned, not approved.**
+**Status: 36A Deployed + Production Verified 2026-12-18 (commit `463580a`; section 10). 36B Deployed + Production Verified 2026-12-18, commit `77b98da` (section 11). 36C Deployed + Production Verified 2026-12-18, commit `b7c5000` (section 12). 36D Deployed + Production Verified 2026-12-19, commit `e4e4f1b` (section 14). 36E built and tested locally 2026-12-19 (sections 16–17), not committed or deployed; waiting for deploy approval. 36F (Active Users & Sign-in Sessions) plan reviewed, decisions recorded, building not approved; comes after 36E (section 15).**
 Source: the owner's pasted "Developer Tab / Developer Control Center" proposal, checked against
 the code as it is at commit `28ceb9b`.
 
@@ -184,6 +184,7 @@ Categories, **Trash**), plus one new **Developer** item. Developer pages:
 | **WhatsApp Messaging** | **The whole current Settings → WhatsApp Messaging page moves here**: Sending switches, Queue, Message templates, Needs attention | 36E |
 | System Information | Commit, build time, latest migration, `/health`, WhatsApp on/off | 36E |
 | Database & Storage Information | DB size, largest tables, log row counts + retention status (read-only queries from the app) | 36E |
+| Active Users | Who is signed in, device, last activity; sign out one device or all of a person's devices (section 15) | 36F (plan only) |
 
 **Trash is NOT in the Developer section.** It stays in the main sidebar where it is now (owner decision).
 
@@ -221,6 +222,7 @@ Needs attention. Options:
 | 36C | Security & Login log (login ok/fail, password, approve/reject, suspend, role, permissions) | Small–Medium |
 | 36D | Per-employee Activity timeline (reads existing tables) + all-activity view with filters + export of the filtered log | Medium |
 | 36E | Move the **whole** WhatsApp Messaging page into Developer, add System Information + Database & Storage Information, fix `findAuditAbout`, retention cleanup | Small–Medium |
+| 36F | Active Users & Sign-in Sessions: new `Session` table, sign out a device, new Security events (section 15) | Medium (first step since 36A with a migration) |
 
 **Note:** 36A delivers the download history only. The complete employee timeline arrives in 36D.
 
@@ -687,3 +689,482 @@ Test-side mistakes fixed (not app bugs):
 
 Polish during testing: a first value with nothing before now shows as just the value, not "— → value".
 
+
+---
+
+## 15. Phase 36F: Active Users & Sign-in Sessions (plan only, for the owner's review, 2026-12-19)
+
+**Status: Plan reviewed by the owner 2026-12-19; all 5 decisions accepted as recommended (see "Owner's decisions" below). Building NOT approved. Build only after 36E is completed and approved, and after a separate 36F approval. No code, commit, push or deploy.**
+Comes **after 36E**. Source: the owner's pasted "Currently Active Users / Session Monitoring" proposal,
+changed to the approach agreed on 2026-12-19: no separate heartbeat, "last seen" only from real use.
+
+### Goal
+
+The Admin can see who is using the CRM right now, on which device, and can sign out one device
+(or all of one person's devices). Every forced sign-out is recorded in Security & Login History.
+
+### How sign-in works today (checked in the code, 2026-12-19)
+
+- Sign-in sets a cookie (`crm_session`) holding a signed token that lasts **7 days**
+  (`backend/src/utils/jwt.ts`). The CRM keeps **no list of sign-ins**, so it cannot show who is
+  signed in and cannot sign out one device.
+- Every request already reads the user and their permissions from the database
+  (`backend/src/middleware/authenticate.ts`). Suspend, deactivate and delete already lock a person
+  out on their next click. That stays.
+- **Sign out** only removes the cookie in that browser. The token itself stays valid until it expires.
+- **Changing or resetting a password does not sign out other devices today** (`auth.service.ts`).
+  36F can fix this (decision 2).
+- When a request gets "Not authenticated", the website already sends the person to the sign-in page
+  (`frontend/src/lib/queryClient.ts`). A forced sign-out uses this, with no new screen.
+
+### What changes
+
+**1. New table `Session`, one row per signed-in browser (the only database change)**
+
+| Column | Meaning |
+|---|---|
+| `id` | Random id (UUID), also put inside the sign-in token |
+| `userId` | Whose sign-in |
+| `createdAt` | Signed in at |
+| `lastSeenAt` | Last real request (updated at most once a minute) |
+| `expiresAt` | Sign-in time + 7 days (same as now) |
+| `ip`, `userAgent` | At sign-in (same way as 36C: left-most forwarded IP, text clipped) |
+| `lastIp` | IP of the latest request, if different |
+| `revokedAt`, `revokedById`, `revokeReason` | Set when ended: `LOGOUT`, `ADMIN`, `PASSWORD_CHANGED`, `ACCOUNT_BLOCKED` |
+
+Indexes: `userId`, `lastSeenAt`. The migration only **adds** a table. No existing table or row changes.
+Several tabs in the same browser share one cookie, so they count as **one** device.
+
+**2. Sign-in, sign-out and the check on every request**
+
+- **Sign in:** create a Session row and put its id in the token. Expiry stays 7 days.
+- **Sign out:** mark that row ended (`LOGOUT`), then remove the cookie as now.
+- **Every request:** the existing user + permissions lookups gain a third lookup of the Session row
+  by its id, **run at the same time** (`Promise.all`), so the wait does not grow, about 1–3 ms.
+  Rejected (same "Not authenticated" as now) if the row is ended or expired.
+- **Last seen:** only if `lastSeenAt` is more than 60 seconds old, one small update, **not awaited**
+  (the page does not wait for it; a failure is only logged, as with all 36A–36D logging).
+- **No heartbeat.** An open tab nobody uses makes no requests, so it turns Idle and then Offline.
+  It also does not keep the Neon database awake.
+
+**3. Sign-ins from before the release (decision 1)**
+
+Recommended: **nobody has to sign in again.** A token without a session id is still accepted. On its
+first request after the release, the CRM creates a Session row for it ("Signed in before tracking
+started", sign-in time taken from the token), and quietly gives the browser a new cookie with the
+session id and the **same** expiry. After one click, every device shows on the page and can be signed out.
+
+**4. Admin page: Developer → Active Users (new tab, Admin only)**
+
+- Table: employee, role, device (browser + system, same naming as Security & Login), IP, signed in at,
+  last activity, status.
+- Status, from the last real request:
+  - **Active:** in the last 5 minutes.
+  - **Idle:** 5–30 minutes ago.
+  - **Offline:** more than 30 minutes ago, still signed in.
+  - **Signed out / Ended:** shown only with the "Include ended" filter.
+- Filters: status, employee. Default: everyone not ended, newest activity first, 25 per page.
+- Refreshes every 60 seconds **only while this page is open and the tab is visible**, plus a Refresh button.
+- Buttons:
+  - **Sign out this device** on each row.
+  - **Sign out all devices** for one person.
+  - Both ask for confirmation.
+  - Your own current device has no button (use the normal Sign out).
+- The signed-out person's next click takes them to the sign-in page. Unsaved typing on an open form is lost.
+- Overview: a new "Active now" count card.
+- Employees page: none (the 36D "View activity" link stays as it is).
+
+**5. Security & Login History (36C) gets new events**
+
+- `SESSION_REVOKED`: "Signed out by Admin". Records who did it, whose device, the device/IP and
+  "one device" or "all devices".
+- `LOGOUT`: "Signed out" (decision 4).
+- Both appear automatically in Employee Activity (36D), area Security.
+- Never stored: the token, cookie or session id.
+
+**6. Clean-up**
+
+Rows that ended or expired more than **30 days** ago are deleted once a day. The job runs in the backend
+alongside the existing Trash purge, with its own interval. Nothing else is deleted.
+
+### Effect
+
+- **Storage:** one row per signed-in browser, about 300 bytes each. With 48 staff and 1–3 browsers each,
+  plus 30 days of ended rows, that's a few thousand rows at most, **well under 1 MB**. Rows are updated
+  in place, so they do not grow with use.
+- **Speed for staff:** the session check runs at the same time as the existing checks, so it adds no wait.
+  At most one small write per minute per active person. Pages, orders and WhatsApp are unchanged.
+- **Neon compute:** no heartbeat, so idle or forgotten tabs add nothing. Writes happen only while someone
+  is actually working, when the database is already awake for their requests. The Active Users page polls
+  only while an Admin has it open.
+- **Render restarts:** no effect. Sessions are in the database, not in the server's memory.
+
+### Not in 36F
+
+- No heartbeat and no "tab open but unused" tracking.
+- No location lookup from the IP (that would need an outside service).
+- No limit on how many devices a person can use at once.
+- No change to the 7-day sign-in length.
+- No WhatsApp changes.
+- The Brave naming idea stays a later idea (section 3).
+
+### Decisions for the owner (recommendation first)
+
+1. **Old sign-ins at release:** (a) **Recommended:** upgraded on their next click, nobody signs in again
+   (section 3 above). (b) Everyone signs in once more after release.
+2. **Password changed or reset → sign out other devices:** (a) **Recommended: yes.** Changing your own
+   password keeps the device you're on. A reset (forgot password) signs out all devices. (b) No, as today.
+3. **Suspend / deactivate / delete:** also mark that person's sessions ended (`ACCOUNT_BLOCKED`) so the page
+   is accurate. They are already locked out today, so this changes nothing for staff. Recommended: yes.
+4. **Record normal "Signed out" in Security & Login:** (a) **Recommended: yes.** A few rows a day; it shows
+   when someone left. (b) No, record only forced sign-outs.
+5. **Time limits:** Active 5 min / Idle 30 min / clean-up 30 days. Recommended as written; easy to change later.
+
+### Owner's decisions (2026-12-19)
+
+| # | Decision |
+|---|---|
+| 1 | Existing sign-ins are upgraded on their next request. Nobody is forced to sign in again |
+| 2 | A password change or reset ends the other devices' sessions. On your own password change, the current device stays signed in |
+| 3 | Suspend, deactivate and delete end all of that person's sessions |
+| 4 | Normal sign-outs are recorded in Security & Login |
+| 5 | Active up to 5 min, Idle 5–30 min, clean-up after 30 days |
+
+**Owner's point to verify: every password reset path must end sessions the same way, including one started by an Admin.**
+Checked in the code 2026-12-19:
+- An Admin **cannot** reset or set a password today. The Employee edit form has no password field; a password is
+  only set when the account is created.
+- Today the password changes in only three places:
+  - forgot-password reset (`authService.resetPassword`);
+  - your own change (`authService.changePassword`);
+  - permanent delete, which writes an unusable random value (`userRepository.permanentDelete`).
+- Rule for building: ending the sessions goes in **one shared place** that every password write must pass through
+  (next to `userRepository.updatePasswordHash`). Then any future path, including an Admin reset if one is ever added,
+  ends sessions the same way.
+- Only "your own change" keeps the current device.
+- A test checks that no other code writes `passwordHash` directly.
+
+### Testing plan (same as 36A–36D, local only)
+
+- Run the migration first on a fresh Docker copy of the **latest production backup restore**. Check:
+  - every table's count and contents unchanged;
+  - the migration count goes from 35 to 36;
+  - WhatsApp data identical.
+- API tests:
+  - sign in creates a row;
+  - sign out ends it, and the old cookie is then rejected;
+  - an Admin signs out one device: that browser is rejected, the person's other browser still works;
+  - an Admin signs out all devices;
+  - an expired row is rejected;
+  - an old token (no session id) is accepted and upgraded with the same expiry;
+  - "last seen" is written at most once a minute (count the writes);
+  - password change and reset behave as decided: own change keeps only the current device; a reset (and any Admin-started reset) ends all devices; a search confirms no code writes `passwordHash` outside the shared place;
+  - Security rows contain no token, cookie or session id;
+  - non-Admins get 403 on every new address;
+  - clean-up deletes only rows that ended or expired more than 30 days ago.
+- Speed: time the request check before and after on the local copy (target: no visible change).
+- Browser tests (Playwright, two browsers at once):
+  - Active → Idle → Offline labels (with a faked clock);
+  - Sign out this device: the other browser is sent to sign-in on its next click;
+  - filters and paging;
+  - no buttons on your own current device;
+  - the Overview card;
+  - the new events show in Security & Login and Employee Activity.
+- Full regression: 36A–36D suites, plus the ext suite.
+- Rollback: the change only adds a table. Old code ignores the extra id in the token, so rolling back the code
+  (Render/Vercel redeploy of the previous commit) keeps everyone signed in. The empty table can be left in place.
+
+**Before deploying (later, with separate approval):** fresh production backup + restore check, as for 36C/36D.
+
+---
+
+## 16. Phase 36E: WhatsApp page move, System & Database information, Trash detail fix, log clean-up (plan, for the owner's review, 2026-12-19)
+
+**Status: Approved for building 2026-12-19 with all 4 recommendations; built and tested locally (section 17). Not deployed.**
+Scope from section 8: move the whole WhatsApp Messaging page into Developer, add System Information and
+Database & Storage Information, fix `findAuditAbout`, and add the retention clean-up.
+
+### Facts checked (code + read-only production queries, 2026-12-19)
+
+- **WhatsApp page:**
+  - Lives at `/settings/messaging`, with its own sidebar group "Settings → WhatsApp Messaging".
+  - Shown to anyone with `message:manage`. An Admin always has it (`hasPermission` lets Admins through).
+  - **No user holds `message:manage` as a granted permission in production** (0 rows in `UserPermission`),
+    so today only Admins see the page.
+  - The backend `/api/messaging/*` addresses check `message:manage` on their own and do not change.
+  - The page is loaded for every user today (not lazy-loaded in `App.tsx`).
+- **`findAuditAbout`** (the history inside an Employee's Trash detail):
+  - It searches inside the JSON `meta.userId`. There is no `targetUserId` index.
+  - Only **80 rows** use it: Deleted / Permanently Deleted Employee and Manager. All 80 have
+    `targetUserId` empty, because they were written before 36A and `user.service` still does not fill it.
+  - Total AuditLog: 356 rows (344 older rows, 11 DOWNLOAD, 1 SECURITY). The speed problem is only a future one,
+    but the fix is small.
+- **Log ages:**
+  - Oldest AuditLog row 2026-08-21; DOWNLOAD and SECURITY rows start 2026-12-18.
+  - With the agreed retention (2 years for downloads and security), **nothing is due for deletion before
+    December 2028.**
+- **Database:** 14 MB (PostgreSQL 18.7), latest migration `20261219120000_phase36a_audit_log_columns`
+  (35 in total).
+  - The Neon console shows 0.17 GB because it also counts Neon's own history and overhead.
+  - The page must explain this difference.
+- **Already in place:**
+  - `/api/health` and `/api/health/warm` (database ping).
+  - A GitHub Actions ping every 10 minutes keeps Render and Neon awake.
+  - An hourly in-process Trash purge job.
+
+### What changes
+
+**1. WhatsApp Messaging moves to Developer → WhatsApp Messaging** (`/developer/messaging`)
+
+- The **same page, same 4 cards, same buttons**:
+  - Sending switches;
+  - Queue;
+  - Message templates;
+  - Needs attention.
+- No backend or messaging code changes. The dispatcher, switches, templates and sending behaviour stay exactly as they are.
+- `/settings/messaging` redirects to the new address, so bookmarks still work.
+- The sidebar "Settings → WhatsApp Messaging" group is removed. Admins reach it through **Developer**.
+- The page becomes lazy-loaded, so staff no longer download its code (a small bundle saving).
+- Access: decision 1.
+
+**2. Developer → System Information** (new tab, Admin only, read-only)
+
+- **Website (frontend):** the commit it was built from, plus the build time (added at build time).
+- **Server (backend):**
+  - commit (from Render's `RENDER_GIT_COMMIT`; shown as "unknown" if it is missing);
+  - started at and uptime;
+  - Node version.
+- **Database:**
+  - PostgreSQL version;
+  - latest migration name and time, and number of migrations;
+  - a live database ping in ms.
+- **WhatsApp:** order-confirmation and status-update switches ON/OFF, read only, with a link to the WhatsApp tab.
+- Each item has a "Copy" button for sharing with a developer.
+- No secrets are shown: no tokens, passwords, database address or App secret.
+
+**3. Developer → Database & Storage** (new tab, Admin only, read-only queries)
+
+- Database size and the Free plan limit (1 GB, written in the code), with a note on why Neon's console shows more.
+- Per table: rows, data size, index size, total. Sorted by size; the largest first.
+- **Log tables:**
+  - AuditLog by type: downloads, security, older rows;
+  - OrderActivity, CustomerActivity, ProductActivity;
+  - WhatsApp messages and status events.
+- For each log table: oldest row and retention rule. Rows past the limit: 0 today.
+- The queries run only when an Admin opens the tab (exact counts are a few ms at today's size). Nothing runs in the background.
+
+**4. Trash detail fix (`findAuditAbout`)**
+
+- New writes: `user.service` delete, restore and permanently delete also fill `targetUserId`.
+- The search uses `targetUserId` with a new index. The Trash detail shows the same entries as before.
+- Old rows: decision 2.
+
+**5. Log clean-up (retention)**
+
+- Runs **once a day**, inside the existing hourly Trash purge job.
+- Deletes **only** AuditLog rows with module `DOWNLOAD` or `SECURITY` that are **more than 2 years old**.
+- Never touches:
+  - the older AuditLog rows (Trash and WhatsApp actions);
+  - OrderActivity, CustomerActivity or ProductActivity (business history);
+  - WhatsApp tables;
+  - anything else.
+- Each run that deletes something records one AuditLog row ("Log clean-up: N rows").
+- First real deletion: not before December 2028. Until then it finds nothing.
+- See decision 3.
+
+### Effect
+
+- **Staff:**
+  - No change, except that the WhatsApp page code is no longer in their download.
+  - The sidebar for Managers and Employees is unchanged (they never saw the WhatsApp item).
+- **Admin:**
+  - The sidebar loses the "Settings → WhatsApp Messaging" group.
+  - Developer gains 3 tabs: WhatsApp Messaging, System Information, Database & Storage.
+- **Speed:**
+  - No new background work, apart from one daily clean-up query that finds nothing for 2 years.
+  - The two new tabs query only when they are opened.
+- **Database:**
+  - One small migration: the `targetUserId` index, plus the backfill if decision 2 (a) is chosen. Under 50 kB.
+  - Nothing else in the schema changes.
+- **WhatsApp:** no change to sending. Tests compare all WhatsApp data before and after.
+
+### Not in 36E
+
+- No changes to the WhatsApp settings themselves, the templates or sending.
+- No Neon or Render account API (it would need new secrets); the 1 GB limit is a fixed note.
+- No error or debug log (section 3, "Don't need").
+- No clean-up of any business table.
+- No Brave naming (section 3).
+- 36F comes after 36E (section 15).
+
+### Decisions for the owner (recommendation first)
+
+1. **Who can open WhatsApp Messaging:**
+   - (a) **Recommended:** keep `message:manage`, as today.
+     - Admins: Developer → WhatsApp Messaging.
+     - A non-Admin who is ever granted the permission sees a Developer item with **only** the WhatsApp tab;
+       every other Developer tab stays Admin-only.
+     - Nobody holds it today, so nothing changes for anyone, and granting it later still works.
+   - (b) Admin only. Remove `message:manage` from the permission picker.
+     This is safe today (0 holders), but it removes an option.
+2. **Old Trash rows (80) for the fix:**
+   - (a) **Recommended:** the migration fills `targetUserId` from `meta.userId` for those 80 rows. One update;
+     nothing else in them changes. Afterwards only the indexed search is needed, and 36C/36D benefit too.
+   - (b) No change to old rows. The search checks `targetUserId` **or** the old JSON field (slower as the log grows).
+3. **Log clean-up:**
+   - (a) **Recommended:** build it now, strictly as described (downloads and security only, older than 2 years,
+     daily). It does nothing until December 2028.
+   - (b) Leave it out. The Database tab still shows the oldest rows, so it can be added before 2028.
+4. **Sidebar:** the "Settings" group disappears, because WhatsApp was its only item. Recommended: yes.
+
+### Testing plan (same as 36A–36D, local only)
+
+- Run the migration on a fresh Docker copy of the **latest production backup restore**. Check:
+  - every table's count and contents unchanged, except the `targetUserId` of the 80 rows if decision 2 (a);
+  - migrations go from 35 to 36.
+- WhatsApp: snapshot of the switches, templates, outbox and status events before and after the whole test run:
+  identical.
+  - The WhatsApp tab's 4 cards work as on the old page.
+  - Sending stays off locally; nothing is sent.
+- API tests:
+  - the system and database addresses are Admin-only (403 otherwise);
+  - no secrets in any answer;
+  - the Trash detail shows the same entries as before the fix, for every one of the 80 rows;
+  - new delete, restore and permanent delete rows fill `targetUserId`;
+  - clean-up with a faked clock: deletes only DOWNLOAD/SECURITY rows over 2 years old, and nothing else in
+    any table; records one row.
+- Browser tests (Playwright):
+  - `/settings/messaging` redirects;
+  - Admin sidebar and Developer tabs;
+  - a Manager sees no Developer item (or only the WhatsApp tab after being granted the permission, if decision 1 (a));
+  - System and Database tabs fill in;
+  - Copy buttons;
+  - no sideways overflow at 390 px;
+  - the staff bundle no longer contains the WhatsApp page.
+- Full regression: 36A–36D suites, plus the ext suite.
+- Rollback:
+  - The migration only adds an index (and fills 80 empty fields).
+  - Rolling back the code restores the old page address.
+  - Old code ignores the filled field.
+
+**Before deploying (later, with separate approval):** a fresh production backup and restore check, as for 36C/36D.
+
+---
+
+## 17. Phase 36E: completion record (2026-12-19, built and tested locally; NOT committed, pushed or deployed)
+
+**Status: Built and tested locally 2026-12-19. Waiting for the owner's separate approval to deploy.** The owner
+approved building with all 4 recommendations (section 16):
+1. WhatsApp access stays `message:manage`.
+2. Fill `targetUserId` on the 80 old Trash rows.
+3. Daily clean-up of download/security rows older than 2 years.
+4. Remove the Settings group from the sidebar.
+
+### What was built
+
+**Backend**
+- **Migration** `20261220120000_phase36e_audit_target_user_index` (the only schema change):
+  - Index `AuditLog_targetUserId_idx`.
+  - One `UPDATE` that fills `targetUserId` from `meta.userId` on the older Employee/Manager Trash rows only
+    (module null; actions Deleted / Restored / Permanently Deleted Employee or Manager). No other column or row changes.
+- `user.service` delete / restore / permanently delete also write `targetUserId` (`auditLogRepository.create` gained
+  an optional `targetUserId`). `meta` is unchanged.
+- `userRepository.findAuditAbout` searches `targetUserId = id AND module IS NULL`. Same rows as before; the
+  download/security rows that also target a person stay out, as before.
+- New `services/logRetention.service.ts`:
+  - Deletes only AuditLog `DOWNLOAD`/`SECURITY` rows older than 2 calendar years.
+  - Records one "Log clean-up" row (module null, actor System) when it deletes something.
+  - Runs once a day from the existing hourly Trash purge job; the first check is at server start (kept in memory only).
+- New `services/systemInfo.service.ts`, read-only, SELECTs only, no secrets:
+  - `GET /developer/system`: Render commit/branch env (null if missing), start time, uptime, Node version,
+    PostgreSQL version, ping ms, migrations, latest migration, WhatsApp switches.
+    The switches are read with a plain SELECT, not `ensureRow`.
+  - `GET /developer/database`: database size, 1 GB Free-plan note, exact rows and sizes per table, log ages and rules,
+    rows past the limit, last clean-up check.
+  - Both are Admin-only (existing `requireRole('ADMIN')` on `/developer`).
+
+**Frontend**
+- WhatsApp Messaging moved to `/developer/messaging`:
+  - The same `MessagingSettings` page, now lazy-loaded (its own 15.9 kB chunk; no longer in every user's bundle).
+  - `/settings/messaging` redirects there, keeping `?query#hash`.
+  - The route keeps `RequirePermission message:manage`. Every other Developer route is wrapped in `RequireRole ADMIN`.
+  - `DeveloperLayout` shows a non-Admin with `message:manage` only the WhatsApp tab, sends `/developer` there,
+    and shows "no access" to everyone else.
+- Sidebar:
+  - The "Settings → WhatsApp Messaging" group is removed.
+  - Admins use Developer.
+  - A non-Admin with `message:manage` gets a Developer item that links to the WhatsApp tab.
+- New tabs, lazy-loaded:
+  - **System Information**: 4 cards, Refresh, "Copy all" (one copy button for the whole page instead of one per item).
+  - **Database & Storage**: size bar, Neon console note, logs table with rules, clean-up status, all tables.
+- Frontend build info via `vite.config.ts` `define` (`VERCEL_GIT_COMMIT_SHA`, build time).
+- Text-only updates: permission picker hint and comments now say "Developer → WhatsApp Messaging".
+
+**Unchanged:**
+- No messaging backend file was touched: dispatcher, switches, templates and sending stay exactly as they were.
+- No business table changes.
+- No 36F, Brave, purged-customer scrub or 500-vs-400 fixes.
+
+### Tests (local only: `e36_prod` = restore of `pashuseva-full-2026-12-19_1030IST-prePhase36D.dump`, plus fresh copies per suite)
+
+| Suite | Result |
+|---|---|
+| Migration on the restored copy | 29 table fingerprints identical except AuditLog. AuditLog identical with `targetUserId` left out. Exactly 80 rows filled, all equal to `meta.userId`. Migrations 35 → 36. `prisma migrate diff`: no drift |
+| 36E API | **72 / 72** |
+| 36E browser (Playwright) | **64 / 64** |
+| Regression: 36A API / browser | 36 / 36 · 20 / 20 |
+| Regression: 36B API / browser | 26 / 26 · 18 / 18 |
+| Regression: 36B extended API / browser | 92 / 92 · 39 / 39 |
+| Regression: 36C API / browser | 103 / 103 · 32 / 32 |
+| Regression: 36D API / browser | 62 / 62 · 30 / 30 |
+
+**36E API test:**
+- Migration and index use.
+- Old vs new Trash search give the same rows for all 40 employees.
+- A live create → status changes → Trash → restore → Trash → permanently delete flow:
+  - all 4 rows fill `targetUserId`;
+  - the Trash detail list is the same as the old JSON search;
+  - the security rows stay out.
+- System and Database answers:
+  - values match the database;
+  - exact counts for every table;
+  - no secrets;
+  - Manager/Employee 403, signed out 401;
+  - every table identical after 8 calls (read-only).
+- Clean-up (real function):
+  - deletes only a 3-year-old download and a 2-year-1-day-old security row;
+  - keeps rows just under 2 years, old module-null rows, other modules and old order history;
+  - records one row, and a second run records nothing;
+  - with a faked clock of 2029-06-01 it deletes only download/security rows, and everything else is identical;
+  - the once-a-day guard works.
+- WhatsApp data (messages, status events, templates, switches) identical.
+
+**36E browser test:**
+- Admin sidebar: no Settings group.
+- Redirect, the 4 WhatsApp cards, 7 tabs.
+- System and Database tabs, Copy all.
+- Manager: no access to anything in Developer.
+- Manager granted `message:manage`: only the WhatsApp tab; the other tabs are still blocked.
+- 390 px: no sideways scroll.
+- Bundle split.
+- No page errors and no outside requests.
+
+**Intended change in an old test:** the 36A browser check "Admin sidebar: Settings → WhatsApp Messaging unchanged"
+failed as expected (decision 4). It now checks that the item is gone, and 36A passes 20/20.
+Test-side mistakes fixed (not app bugs):
+- An Admin must pick a Manager when creating an Employee.
+- Permanent delete needs `{confirm:'DELETE'}`.
+- ts-node is in the root `node_modules`.
+- The clean-up runner needs a JWT_SECRET.
+- Table-row text has no spaces between cells.
+
+Checks: tsc (both sides), vite build and eslint on all changed files are clean. One existing warning in
+`MessagingSettings.tsx` (fast-refresh, line 42) was already there. No invisible characters.
+
+### Before deploying (needs the owner's separate approval)
+- Fresh production backup, then restore check, as for 36C/36D.
+- After deploy:
+  - Render applies the migration on start;
+  - read-only check of the 80 rows, the index and that WhatsApp is unchanged;
+  - the owner opens Developer → WhatsApp Messaging, System Information and Database & Storage.
+- The System Information commits should show real values on Vercel/Render. Locally they show "Unknown".

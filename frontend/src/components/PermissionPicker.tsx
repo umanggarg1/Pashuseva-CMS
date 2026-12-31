@@ -159,7 +159,7 @@ export default function PermissionPicker({
               <span>
                 Manage WhatsApp messaging
                 <span className="block text-xs text-muted-foreground">
-                  Settings → WhatsApp Messaging: resolve unconfirmed messages, resume sending, refresh
+                  Developer → WhatsApp Messaging: resolve unconfirmed messages, resume sending, refresh
                   templates. Not included in any preset — granted explicitly.
                 </span>
               </span>

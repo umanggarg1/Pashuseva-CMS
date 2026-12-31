@@ -391,6 +391,7 @@ export const userService = {
     await auditLogRepository.create({
       userId: actingUser.id,
       action: `Deleted ${target.role === 'MANAGER' ? 'Manager' : 'Employee'}`,
+      targetUserId: id,
       meta: { userId: id, name: target.name, expiresAt: expiresAt.toISOString() },
     });
     return sanitizeUser(user);
@@ -432,6 +433,7 @@ export const userService = {
     await auditLogRepository.create({
       userId: actingUser.id,
       action: `Restored ${existing.role === 'MANAGER' ? 'Manager' : 'Employee'}`,
+      targetUserId: id,
       meta: { userId: id, name: existing.name },
     });
     return sanitizeUser(user);
@@ -450,6 +452,7 @@ export const userService = {
     await auditLogRepository.create({
       userId: actingUser?.id,
       action: `Permanently Deleted ${existing.role === 'MANAGER' ? 'Manager' : 'Employee'}`,
+      targetUserId: id,
       meta: {
         userId: id,
         name: existing.name,

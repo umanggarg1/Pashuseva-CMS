@@ -5,8 +5,18 @@ import { activityService } from '../services/activity.service';
 import { ACTIVITY_EXPORT_LIMIT, activityCsv } from '../services/activityExport';
 import { recordDownload } from '../services/downloadLog.service';
 import prisma from '../lib/prisma';
+import { systemInfoService } from '../services/systemInfo.service';
 
 export const developerController = {
+  // Phase 36E: read-only System Information and Database & Storage.
+  async system(_req: Request, res: Response) {
+    res.json(await systemInfoService.system());
+  },
+
+  async database(_req: Request, res: Response) {
+    res.json(await systemInfoService.database());
+  },
+
   async overview(_req: Request, res: Response) {
     res.json(await developerService.overview());
   },

@@ -182,11 +182,15 @@ export const userRepository = {
     });
   },
 
-  // Audit-log entries *about* a user (deleted / restored / role changes …), which log
-  // the target as meta.userId — users have no activity table of their own.
+  // Audit-log entries *about* a user (deleted / restored / permanently deleted), which
+  // log the target as meta.userId — users have no activity table of their own.
+  // Phase 36E: searched on the indexed targetUserId column instead of inside the JSON.
+  // Those rows fill it (older rows were filled by the 36E migration from meta.userId).
+  // module: null keeps the 36A+ download / security rows (which also set
+  // targetUserId) out of this list, so it shows exactly what it showed before.
   findAuditAbout(userId: number) {
     return prisma.auditLog.findMany({
-      where: { meta: { path: ['userId'], equals: userId } },
+      where: { targetUserId: userId, module: null },
       include: { user: { select: { id: true, name: true } } },
       orderBy: { createdAt: 'desc' },
       take: 50,

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { Routes, Route, Outlet } from 'react-router-dom';
+import { Routes, Route, Outlet, Navigate, useLocation } from 'react-router-dom';
 import Home from './pages/Home';
 import Login from './pages/Login';
 import Signup from './pages/Signup';
@@ -7,7 +7,6 @@ import ForgotPassword from './pages/ForgotPassword';
 import ResetPassword from './pages/ResetPassword';
 import Employees from './pages/Employees';
 import Reports from './pages/Reports';
-import MessagingSettings from '@/pages/MessagingSettings';
 import ChangePassword from './pages/ChangePassword';
 import Customers from './pages/Customers';
 import CustomerDetail from './pages/CustomerDetail';
@@ -38,6 +37,16 @@ const DeveloperOverview = lazy(() => import('./pages/developer/DeveloperOverview
 const DownloadHistory = lazy(() => import('./pages/developer/DownloadHistory'));
 const SecurityHistory = lazy(() => import('./pages/developer/SecurityHistory'));
 const EmployeeActivity = lazy(() => import('./pages/developer/EmployeeActivity'));
+// Phase 36E: the WhatsApp Messaging page moved into Developer (also lazy now).
+const MessagingSettings = lazy(() => import('./pages/MessagingSettings'));
+const SystemInformation = lazy(() => import('./pages/developer/SystemInformation'));
+const DatabaseStorage = lazy(() => import('./pages/developer/DatabaseStorage'));
+
+// Phase 36E: the old Settings → WhatsApp Messaging address, kept for bookmarks.
+function OldMessagingRedirect() {
+  const { search, hash } = useLocation();
+  return <Navigate to={`/developer/messaging${search}${hash}`} replace />;
+}
 
 function AppShell() {
   const [searchOpen, setSearchOpen] = useState(false);
@@ -102,27 +111,34 @@ export default function App() {
           <Route element={<RequirePermission permission="report:view" />}>
             <Route path="/reports" element={<Reports />} />
           </Route>
-          {/* Phase 32 D6: Settings → WhatsApp Messaging (message:manage, Admin by default). */}
-          <Route element={<RequirePermission permission="message:manage" />}>
-            <Route path="/settings/messaging" element={<MessagingSettings />} />
-          </Route>
+          {/* Phase 32 D6 WhatsApp Messaging moved to Developer in Phase 36E; old address redirects. */}
+          <Route path="/settings/messaging" element={<OldMessagingRedirect />} />
           {/* Trash is Admin-only, no exceptions (Phase 3 addendum). */}
           <Route element={<RequireRole roles={['ADMIN']} />}>
             <Route path="/trash" element={<Trash />} />
             <Route path="/trash/:type/:id" element={<TrashDetail />} />
-            {/* Phase 36A: Developer Control Center, Admin only (PHASE36_TODO.md). */}
-            <Route
-              path="/developer"
-              element={
-                <Suspense fallback={<Skeleton className="h-64 w-full" />}>
-                  <DeveloperLayout />
-                </Suspense>
-              }
-            >
+          </Route>
+          {/* Phase 36A: Developer Control Center, Admin only (PHASE36_TODO.md). Phase 36E:
+              the WhatsApp Messaging tab keeps its message:manage gate (Admin by default);
+              every other tab stays Admin-only. DeveloperLayout hides what you can't open. */}
+          <Route
+            path="/developer"
+            element={
+              <Suspense fallback={<Skeleton className="h-64 w-full" />}>
+                <DeveloperLayout />
+              </Suspense>
+            }
+          >
+            <Route element={<RequireRole roles={['ADMIN']} />}>
               <Route index element={<DeveloperOverview />} />
               <Route path="downloads" element={<DownloadHistory />} />
               <Route path="security" element={<SecurityHistory />} />
               <Route path="activity" element={<EmployeeActivity />} />
+              <Route path="system" element={<SystemInformation />} />
+              <Route path="database" element={<DatabaseStorage />} />
+            </Route>
+            <Route element={<RequirePermission permission="message:manage" />}>
+              <Route path="messaging" element={<MessagingSettings />} />
             </Route>
           </Route>
         </Route>

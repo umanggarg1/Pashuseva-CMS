@@ -7,6 +7,7 @@ import { orderService } from './order.service';
 import { productService } from './product.service';
 import { userService } from './user.service';
 import { logger } from '../logger';
+import { runLogRetentionIfDue } from './logRetention.service';
 import { NotFoundError } from '../utils/httpError';
 
 export type TrashItemType = 'customer' | 'order' | 'product' | 'employee';
@@ -140,6 +141,8 @@ const PURGE_INTERVAL_MS = 60 * 60 * 1000; // hourly — see PHASE16_TODO.md for 
 export function startTrashPurgeScheduler() {
   const run = () => {
     trashService.purgeExpired().catch((err) => logger.error('Trash purge failed', err));
+    // Phase 36E: the log clean-up rides on this job, once a day (logRetention.service.ts).
+    runLogRetentionIfDue().catch((err) => logger.error('Log clean-up failed', err));
   };
   run();
   return setInterval(run, PURGE_INTERVAL_MS);

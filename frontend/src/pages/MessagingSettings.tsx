@@ -27,7 +27,8 @@ import {
 } from '@/lib/useMessaging';
 import { cn } from '@/lib/utils';
 
-// Phase 32 D6 (PHASE32_TODO.md §9.5, §11, §14): Settings → WhatsApp Messaging.
+// Phase 32 D6 (PHASE32_TODO.md §9.5, §11, §14): WhatsApp Messaging. Phase 36E: moved
+// from Settings to Developer → WhatsApp Messaging (/developer/messaging); same page.
 // Route-gated on message:manage here AND on every API call. Everything on this page
 // except Resume / Refresh templates / Resolve / the Phase 35 on-off switches is read-only.
 
