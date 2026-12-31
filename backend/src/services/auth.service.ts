@@ -3,7 +3,8 @@ import crypto from 'node:crypto';
 import { userRepository } from '../repositories/user.repository';
 import { permissionRepository } from '../repositories/permission.repository';
 import { passwordResetRepository } from '../repositories/passwordReset.repository';
-import { signAuthToken } from '../utils/jwt';
+import { signAuthToken, SESSION_TTL_MS } from '../utils/jwt';
+import { newSessionId, sessionRepository } from '../repositories/session.repository';
 import { HttpError } from '../utils/httpError';
 import { logger } from '../logger';
 import type { SignupInput } from '../schemas/auth.schema';
@@ -53,7 +54,8 @@ export const authService = {
     });
   },
 
-  async login(email: string, password: string) {
+  // Phase 36F: `client` is the browser's IP and User-Agent, stored on its Session row.
+  async login(email: string, password: string, client: { ip: string | null; userAgent: string | null }) {
     // Phase 36C: LoginRejected is an HttpError with the same status and message as
     // before; its reason only goes to the Developer security log.
     const user = await userRepository.findByEmail(email);
@@ -87,8 +89,12 @@ export const authService = {
     await userRepository.updateLastLogin(user.id);
     const permissions = await permissionRepository.getForUser(user.id);
 
-    const token = signAuthToken({ sub: user.id, role: user.role });
-    return { token, user: sanitizeUser(user), permissions };
+    // Phase 36F: one Session row per sign-in; its id goes inside the token. Same
+    // 7-day length as before.
+    const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
+    const session = await sessionRepository.create({ id: newSessionId(), userId: user.id, expiresAt, ...client });
+    const token = signAuthToken({ sub: user.id, role: user.role, sid: session.id }, expiresAt);
+    return { token, expiresAt, user: sanitizeUser(user), permissions };
   },
 
   // Phase 20 Step 3: permissions are passed in rather than re-fetched — the
@@ -123,19 +129,22 @@ export const authService = {
     return user.id;
   },
 
-  // Returns whose password was reset (for the security log).
-  async resetPassword(rawToken: string, newPassword: string): Promise<number> {
+  // Returns whose password was reset and how many devices were signed out (for the
+  // security log). Phase 36F: a reset signs out ALL devices.
+  async resetPassword(rawToken: string, newPassword: string): Promise<{ userId: number; devicesSignedOut: number }> {
     const tokenHash = hashToken(rawToken);
     const resetToken = await passwordResetRepository.findValidByTokenHash(tokenHash);
     if (!resetToken) throw new HttpError(400, 'Invalid or expired reset token');
 
     const passwordHash = await bcrypt.hash(newPassword, SALT_ROUNDS);
-    await userRepository.updatePasswordHash(resetToken.userId, passwordHash);
+    const devicesSignedOut = await userRepository.updatePasswordHash(resetToken.userId, passwordHash);
     await passwordResetRepository.markUsed(resetToken.id);
-    return resetToken.userId;
+    return { userId: resetToken.userId, devicesSignedOut };
   },
 
-  async changePassword(userId: number, currentPassword: string, newPassword: string) {
+  // Phase 36F: the device you are on (currentSessionId) stays signed in; every other
+  // device is signed out. Returns how many were signed out.
+  async changePassword(userId: number, currentPassword: string, newPassword: string, currentSessionId?: string) {
     const user = await userRepository.findById(userId);
     if (!user) throw new HttpError(401, 'Not authenticated');
 
@@ -143,7 +152,7 @@ export const authService = {
     if (!validPassword) throw new HttpError(400, 'Current password is incorrect');
 
     const passwordHash = await bcrypt.hash(newPassword, SALT_ROUNDS);
-    await userRepository.updatePasswordHash(userId, passwordHash);
+    return userRepository.updatePasswordHash(userId, passwordHash, { keepSessionId: currentSessionId, byUserId: userId });
   },
 
   hashPassword(password: string) {

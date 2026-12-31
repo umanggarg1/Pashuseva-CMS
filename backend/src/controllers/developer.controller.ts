@@ -1,6 +1,13 @@
 import { Request, Response } from 'express';
 import { developerService } from '../services/developer.service';
-import { activityQuerySchema, downloadHistoryQuerySchema, securityHistoryQuerySchema } from '../schemas/developer.schema';
+import {
+  activityQuerySchema,
+  downloadHistoryQuerySchema,
+  securityHistoryQuerySchema,
+  sessionsQuerySchema,
+} from '../schemas/developer.schema';
+import { activeUsersService } from '../services/activeUsers.service';
+import { z } from 'zod';
 import { activityService } from '../services/activity.service';
 import { ACTIVITY_EXPORT_LIMIT, activityCsv } from '../services/activityExport';
 import { recordDownload } from '../services/downloadLog.service';
@@ -8,6 +15,26 @@ import prisma from '../lib/prisma';
 import { systemInfoService } from '../services/systemInfo.service';
 
 export const developerController = {
+  // Phase 36F: Active Users.
+  async sessions(req: Request, res: Response) {
+    const query = sessionsQuerySchema.parse(req.query);
+    res.json(await activeUsersService.list(query, req.user?.sessionId));
+  },
+
+  async sessionPeople(_req: Request, res: Response) {
+    res.json({ data: await activeUsersService.people() });
+  },
+
+  async revokeSession(req: Request, res: Response) {
+    const id = z.string().min(1).max(100).parse(req.params.id);
+    res.json(await activeUsersService.revokeOne(req, id));
+  },
+
+  async revokeUserSessions(req: Request, res: Response) {
+    const userId = z.coerce.number().int().positive().parse(req.params.id);
+    res.json(await activeUsersService.revokeAll(req, userId));
+  },
+
   // Phase 36E: read-only System Information and Database & Storage.
   async system(_req: Request, res: Response) {
     res.json(await systemInfoService.system());
@@ -18,7 +45,9 @@ export const developerController = {
   },
 
   async overview(_req: Request, res: Response) {
-    res.json(await developerService.overview());
+    const [overview, activeNow] = await Promise.all([developerService.overview(), activeUsersService.activeNowCount()]);
+    // Phase 36F: the "Active now" card.
+    res.json({ ...overview, sessions: { activeNow } });
   },
 
   async downloads(req: Request, res: Response) {

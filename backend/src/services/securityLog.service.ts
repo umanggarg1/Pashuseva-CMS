@@ -16,6 +16,8 @@ export const SECURITY_MODULE = 'SECURITY';
 
 export type SecurityEvent =
   | 'LOGIN'
+  | 'LOGOUT'
+  | 'SESSION_REVOKED'
   | 'PASSWORD_CHANGED'
   | 'PASSWORD_RESET'
   | 'PASSWORD_RESET_REQUESTED'
@@ -36,6 +38,9 @@ export type SecurityResult = 'SUCCESS' | 'FAILED' | 'DENIED';
 // The stored `action` text per event (the result column says whether it worked).
 export const SECURITY_ACTIONS: Record<SecurityEvent, string> = {
   LOGIN: 'Login',
+  // Phase 36F
+  LOGOUT: 'Signed out',
+  SESSION_REVOKED: 'Signed out by Admin',
   PASSWORD_CHANGED: 'Password changed',
   PASSWORD_RESET: 'Password reset',
   PASSWORD_RESET_REQUESTED: 'Password reset requested',

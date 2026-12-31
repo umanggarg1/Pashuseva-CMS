@@ -1,15 +1,19 @@
 import prisma from '../lib/prisma';
 import { logger } from '../logger';
 import { auditLogRepository } from '../repositories/auditLog.repository';
+import { sessionRepository } from '../repositories/session.repository';
 
 // Phase 36E: log clean-up (PHASE36_TODO.md section 16, owner decision 3).
 // Deletes ONLY AuditLog download and security rows older than 2 years. Never the older
 // AuditLog rows (Trash / WhatsApp actions), never OrderActivity / CustomerActivity /
 // ProductActivity (business history), never WhatsApp tables, nothing else.
+// Phase 36F: the same daily run also deletes sign-in Session rows that ended or
+// expired more than 30 days ago (PHASE36_TODO.md section 15, decision 5).
 
 export const RETENTION_MODULES = ['DOWNLOAD', 'SECURITY'] as const;
 export const RETENTION_YEARS = 2;
 export const LOG_CLEANUP_ACTION = 'Log clean-up';
+export const SESSION_RETENTION_DAYS = 30;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -27,8 +31,16 @@ export function countPastRetention(now: Date = new Date()) {
   });
 }
 
+export function sessionCutoff(now: Date = new Date()): Date {
+  return new Date(now.getTime() - SESSION_RETENTION_DAYS * DAY_MS);
+}
+
 export async function runLogRetention(now: Date = new Date()) {
   const cutoff = retentionCutoff(now);
+  // Sign-in sessions: not log rows and not recorded in the clean-up row (they are
+  // only "who is signed in"; their sign-in / sign-out events stay in Security).
+  const sessions = await sessionRepository.deleteEndedBefore(sessionCutoff(now));
+  if (sessions > 0) logger.info(`Session clean-up: deleted ${sessions} sign-in session row(s) ended over ${SESSION_RETENTION_DAYS} days ago.`);
   const [downloads, security] = await Promise.all(
     RETENTION_MODULES.map(
       async (module) => (await prisma.auditLog.deleteMany({ where: { module, createdAt: { lt: cutoff } } })).count
@@ -44,7 +56,7 @@ export async function runLogRetention(now: Date = new Date()) {
     });
     logger.info(`Log clean-up: deleted ${deleted} row(s) older than ${cutoff.toISOString()} (${downloads} downloads, ${security} security).`);
   }
-  return { deleted, downloads, security, cutoff };
+  return { deleted, downloads, security, cutoff, sessions };
 }
 
 // Runs once a day, from the existing hourly Trash purge job (trash.service.ts). The

@@ -92,7 +92,8 @@ export const systemInfoService = {
       UNION ALL SELECT 'CustomerActivity', count(*), min("createdAt") FROM "CustomerActivity"
       UNION ALL SELECT 'ProductActivity', count(*), min("createdAt") FROM "ProductActivity"
       UNION ALL SELECT 'OutboundMessage', count(*), min("createdAt") FROM "OutboundMessage"
-      UNION ALL SELECT 'MessageStatusEvent', count(*), min("createdAt") FROM "MessageStatusEvent"`;
+      UNION ALL SELECT 'MessageStatusEvent', count(*), min("createdAt") FROM "MessageStatusEvent"
+      UNION ALL SELECT 'Session', count(*), min("createdAt") FROM "Session"`;
     const pastLimit = await countPastRetention();
     const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
     const other = Object.fromEntries(others.map((o) => [o.name, o]));
@@ -124,6 +125,8 @@ export const systemInfoService = {
         keep('ProductActivity', 'Product history', 'BUSINESS'),
         keep('OutboundMessage', 'WhatsApp messages', 'WHATSAPP'),
         keep('MessageStatusEvent', 'WhatsApp delivery updates', 'WHATSAPP'),
+        // Phase 36F
+        { ...keep('Session', 'Sign-in sessions (Active Users)', 'BUSINESS'), retention: 'SESSIONS_30_DAYS' as const },
       ],
       cleanup: {
         retentionYears: RETENTION_YEARS,

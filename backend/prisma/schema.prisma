@@ -206,6 +206,11 @@ model User {
   purgedAt     DateTime?
   deletedUsers User[]        @relation("UserDeletedBy")
   lastLoginAt  DateTime?
+  // Phase 36F: when all of this person's devices were last signed out (password
+  // change / reset, suspend / deactivate / reject / delete, Admin "Sign out all
+  // devices"). A sign-in token from before 36F (no session id) that was issued
+  // before this time is refused. Null = never.
+  devicesSignedOutAt DateTime?
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
 
@@ -236,6 +241,9 @@ model User {
   whatsappConsentsRecorded    Customer[]                 @relation("CustomerWhatsappConsentBy")
   outboundMessagesTriggered   OutboundMessage[]          @relation("OutboundMessageTriggeredBy")
   outboundMessagesResolved    OutboundMessage[]          @relation("OutboundMessageResolvedBy")
+  // Phase 36F
+  sessions                    Session[]                  @relation("SessionUser")
+  sessionsRevoked             Session[]                  @relation("SessionRevokedBy")
 }
 
 // Phase 18: several managers can share an Employee (all see/manage that team
@@ -882,4 +890,30 @@ model MessageTemplateStatus {
   checkedAt DateTime
 
   @@id([name, language])
+}
+
+// Phase 36F (PHASE36_TODO.md sections 15 + 18): one row per signed-in browser.
+// The id is inside the sign-in token. Several tabs of one browser share the
+// cookie, so they are one row. Never stores the token or the cookie.
+model Session {
+  id           String    @id
+  user         User      @relation("SessionUser", fields: [userId], references: [id], onDelete: Cascade)
+  userId       Int
+  createdAt    DateTime  @default(now())
+  // Last real request; updated at most once a minute.
+  lastSeenAt   DateTime  @default(now())
+  expiresAt    DateTime
+  ip           String?
+  userAgent    String?
+  lastIp       String?
+  // true = signed in before Phase 36F; the row was made on its first request after.
+  legacy       Boolean   @default(false)
+  revokedAt    DateTime?
+  revokedBy    User?     @relation("SessionRevokedBy", fields: [revokedById], references: [id], onDelete: SetNull)
+  revokedById  Int?
+  // LOGOUT / ADMIN / PASSWORD_CHANGED / ACCOUNT_BLOCKED
+  revokeReason String?
+
+  @@index([userId])
+  @@index([lastSeenAt])
 }

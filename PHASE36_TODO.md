@@ -1,6 +1,6 @@
 # Phase 36 — Developer Control Center (Overview / Proposal)
 
-**Status: 36A Deployed + Production Verified 2026-12-18 (commit `463580a`; section 10). 36B Deployed + Production Verified 2026-12-18, commit `77b98da` (section 11). 36C Deployed + Production Verified 2026-12-18, commit `b7c5000` (section 12). 36D Deployed + Production Verified 2026-12-19, commit `e4e4f1b` (section 14). 36E Deployed + Production Verified 2026-12-31, commit `0f46814` (sections 16–17). 36F (Active Users & Sign-in Sessions) plan reviewed, decisions recorded, building not approved; comes after 36E (section 15).**
+**Status: 36A Deployed + Production Verified 2026-12-18 (commit `463580a`; section 10). 36B Deployed + Production Verified 2026-12-18, commit `77b98da` (section 11). 36C Deployed + Production Verified 2026-12-18, commit `b7c5000` (section 12). 36D Deployed + Production Verified 2026-12-19, commit `e4e4f1b` (section 14). 36E Deployed + Production Verified 2026-12-31, commit `0f46814` (sections 16–17). 36F (Active Users & Sign-in Sessions) built and tested locally 2026-12-31 (sections 15, 18, 19); not committed or deployed, waiting for deploy approval.**
 Source: the owner's pasted "Developer Tab / Developer Control Center" proposal, checked against
 the code as it is at commit `28ceb9b`.
 
@@ -1188,3 +1188,224 @@ The owner approved: "Yes, start Phase 36E deployment with fresh backup first".
    (template refresh at Render start, 10:37 IST; all 20 still APPROVED); switches ON/ON.
 7. **Production Verified** 2026-12-31: the owner confirmed System Information shows `0f46814` and all 3 tabs
    (System Information, Database & Storage, WhatsApp) work.
+
+---
+
+## 18. Phase 36F: build plan (for the owner's review, 2026-12-31)
+
+**Status: Approved for building 2026-12-31 with all recommendations (Gap 1 (a) `User.devicesSignedOutAt`; rejected sign-ups also end sessions). Built and tested locally 2026-12-31 (section 19). Not committed or deployed.**
+It follows section 15 and the owner's 5 decisions there. This section lists the exact changes, two gaps found while
+reading the code (with a recommendation each), and the tests.
+
+### Checked in the code (2026-12-31)
+
+- `utils/jwt.ts`: the token holds only `sub` (user id) and `role`; 7 days; cookie `crm_session`, `maxAge` 7 days.
+- `middleware/authenticate.ts`: per request, the user and their permissions are read at the same time (`Promise.all`).
+  Deleted users are already excluded (`findById` → `deletedAt: null`).
+- `POST /auth/logout` does **not** go through `authenticate`: it only clears the cookie.
+- The password is written in only 3 places: `authService.resetPassword` and `authService.changePassword` (both through
+  `userRepository.updatePasswordHash`) and `userRepository.permanentDelete` (random value). Account creation and signup
+  set the first password (no sessions exist yet).
+- Status changes: `userService.updateStatus` (active/inactive), `suspend`, `reject`, `delete`, `permanentlyDelete`.
+  A Manager can suspend their own Employees.
+- The 36E daily clean-up job (`logRetention.service.ts`) already runs once a day from the hourly Trash job.
+
+### Two gaps found, with a recommendation each
+
+**Gap 1: old sign-ins (from before the release) could survive "sign out all devices".**
+An old sign-in has no Session row until its browser makes its first request after the release. If, before that, the
+person's password is changed or reset, their account is suspended, or an Admin presses "Sign out all devices", there is
+no row to end. The old token would then be upgraded on its next click and keep working, for up to 7 days after release.
+- **(a) Recommended:** add one empty, nullable column `User.devicesSignedOutAt`, set whenever all of a person's devices
+  are signed out. An old token signed in before that time is refused. It costs nothing extra per request, because the
+  User row is already read. This adds a column to an existing table: no existing value changes, and old code ignores it.
+- (b) No column: accept the gap for the first 7 days after release.
+
+**Gap 2: two requests at the same moment from one old sign-in.**
+On page load the CRM sends several requests at once (`/auth/me`, the dashboard, …). For an old token they would each
+create a Session row, so one browser would appear as 2–3 devices, and signing out one row would not stop the others.
+- **Fix (no decision needed):** an old token's Session id is computed from the token itself (a keyed hash, not the token),
+  so every parallel request finds or creates **the same** row. A row that was signed out stays signed out even if the
+  original old cookie is used again.
+
+**Small point (recommendation, no new decision):** a **rejected** sign-up request also ends that person's sessions
+(`ACCOUNT_BLOCKED`), the same as decision 3. Today they are already refused on their next click; this only keeps the
+Active Users page accurate.
+
+### Changes, file by file
+
+**Database (one migration)**
+- New table `Session` (section 15, item 1): `id` (UUID), `userId`, `createdAt`, `lastSeenAt`, `expiresAt`, `ip`,
+  `userAgent`, `lastIp`, `revokedAt`, `revokedById`, `revokeReason` (`LOGOUT` / `ADMIN` / `PASSWORD_CHANGED` /
+  `ACCOUNT_BLOCKED`), `legacy` (true = "signed in before tracking started"). Indexes `userId`, `lastSeenAt`.
+- If Gap 1 (a) is chosen: `User.devicesSignedOutAt` (nullable, empty for everyone).
+
+**Backend**
+- `utils/jwt.ts`: the token gains `sid` (the Session id). A helper signs a token with a given expiry (needed for the
+  old-token upgrade, which keeps the same expiry); the cookie `maxAge` matches it.
+- New `repositories/session.repository.ts` and `services/session.service.ts`:
+  - `start` (sign-in), `end(sessionId, reason, byUserId)`, `endAllForUser(userId, reason, byUserId, keepSessionId?)`,
+    `touch` (last seen), `upgradeLegacy`, `listActive` (Admin page), clean-up.
+  - `endAllForUser` is the **one shared place** for "sign out everywhere". It also sets `User.devicesSignedOutAt` (Gap 1).
+- `repositories/user.repository.ts`: `updatePasswordHash(id, hash, { keepSessionId })` becomes the only password write
+  and always calls `endAllForUser(.., 'PASSWORD_CHANGED', ..)`. Your own change passes your current session (kept);
+  a forgot-password reset passes nothing (all devices end). `permanentDelete` also ends all sessions.
+- `middleware/authenticate.ts`:
+  - The Session row is read **at the same time** as the user and permissions (3 lookups in `Promise.all`).
+  - Refused ("Not authenticated", as today) if the row is ended, expired, or belongs to another user.
+  - Token without `sid`: upgraded (Gap 2 id; signed-in time and expiry from the token; same expiry), refused if signed in
+    before `User.devicesSignedOutAt` (Gap 1). The new cookie is set on that response.
+  - `lastSeenAt` / `lastIp`: updated only if more than 60 s old, not awaited; a failure is only logged.
+  - `req.user` gains `sessionId` (to mark "this device" and keep it on your own password change).
+- `controllers/auth.controller.ts`:
+  - Login: start a Session, put its id in the token.
+  - Logout: reads the cookie itself (the route stays open). If valid: end the row (`LOGOUT`) and record "Signed out"
+    in Security & Login. If not valid: just clear the cookie, as now, with no row.
+  - Change password / reset password: go through the shared place above.
+- `services/user.service.ts`: `updateStatus` (to inactive), `suspend`, `reject`, `delete`, `permanentlyDelete` call
+  `endAllForUser(.., 'ACCOUNT_BLOCKED', actingUser)`. Restore and reactivate do not create sessions (the person signs in).
+- `services/securityLog.service.ts`: new events `LOGOUT` ("Signed out") and `SESSION_REVOKED` ("Signed out by Admin",
+  meta: one device / all devices, device and IP of the ended sign-in). Never the token, cookie or session id. These show
+  in Security & Login and in Employee Activity (36D) automatically, and fall under the 36E 2-year clean-up.
+- `services/logRetention.service.ts` (36E daily job): also deletes Session rows ended or expired more than 30 days ago.
+- Developer API (Admin only, same guard as the other tabs):
+  - `GET /developer/sessions` (status, employee, include ended, page);
+  - `POST /developer/sessions/:id/revoke`;
+  - `POST /developer/users/:id/revoke-sessions` (all devices);
+  - the Overview summary gains an "Active now" count.
+  - Your own current device cannot be revoked here (400; use Sign out).
+
+**Frontend**
+- New `pages/developer/ActiveUsers.tsx` (lazy-loaded), tab "Active Users" (Admin only) in `DeveloperLayout.tsx`:
+  - table with employee, role, device, IP, signed in, last activity, status (Active / Idle / Offline / Signed out);
+  - filters, 25 per page;
+  - refreshes every 60 s only while the page is open and visible, plus a Refresh button;
+  - "Sign out this device" and "Sign out all devices" with confirmation;
+  - "This device" label and no button on your own current sign-in.
+- Device names: the same naming as Security & Login (from the 36C helper, reused, not copied).
+- `DeveloperOverview.tsx`: "Active now" card.
+- `SecurityHistory.tsx` / Employee Activity: labels for the 2 new events.
+- No change for staff: no new screen; a signed-out browser goes to sign-in on its next click (existing behaviour).
+
+**Not touched:** WhatsApp (sending, queue, templates, consent), orders, customers, the 7-day sign-in length.
+
+### Tests (local only, on a Docker copy of a fresh production backup)
+
+1. Migration on the restore: every table's count and content unchanged; 36 → 37 migrations; no drift; WhatsApp identical.
+2. New API suite (section 15 list), plus:
+   - parallel first requests from one old token create **one** row (Gap 2);
+   - an old token signed in before "sign out all devices" / password change / suspend is refused (Gap 1);
+   - a revoked upgraded row stays revoked when the original old cookie is used again;
+   - a Manager suspending their Employee ends that Employee's sessions;
+   - a search test: no code writes `passwordHash` except the shared place and account creation.
+3. Speed: time the per-request check before and after (target: no visible change).
+4. Browser (Playwright, two browsers at once): statuses with a faked clock; sign out one device / all; filters and
+   paging; no button on your own device; Overview card; new events in Security & Login and Employee Activity.
+5. Full regression: 36A–36E suites, the 36B ext suite, the language toggle suites, and the Phase 32 WhatsApp suites
+   (sign-in changes touch every test's login).
+
+### Effect on production at release
+
+- Nobody is signed out (decision 1): every open browser gets its Session row on its next click.
+- The Active Users page fills up as people use the CRM; browsers not used since the release do not show until used.
+- Rollback: revert the commit. Old code ignores `sid` in the token, so everyone stays signed in. The new table (and
+  column) can stay.
+
+### Decisions needed before building
+
+1. Gap 1: (a) add `User.devicesSignedOutAt` (**recommended**), or (b) accept the 7-day gap.
+2. Rejected sign-up requests also end sessions: yes (**recommended**) / no.
+3. Approve building 36F as planned here (build and test locally only; deploying needs a separate approval).
+
+---
+
+## 19. Phase 36F: completion record (built and tested locally 2026-12-31; NOT committed, pushed or deployed)
+
+**Status: Built and tested locally 2026-12-31. Waiting for the owner's separate approval to deploy.** Owner's approval
+(2026-12-31): all three decisions in section 18, local build only, no commit / push / deploy / production migration /
+WhatsApp setting change.
+
+### What was built
+
+**Database: migration `20261231120000_phase36f_sessions` (additive only)**
+- New empty table `Session` (id, userId, createdAt, lastSeenAt, expiresAt, ip, userAgent, lastIp, legacy, revokedAt,
+  revokedById, revokeReason); indexes `userId`, `lastSeenAt`; foreign keys to User (cascade / set null).
+- New empty nullable column `User.devicesSignedOutAt`.
+- Tested on a restore of the 2026-12-31 11:07 production backup: 36 → 37 migrations, no drift; every table's content
+  unchanged (User rows identical apart from the new empty column; Session empty).
+
+**Backend**
+- `repositories/session.repository.ts` (new): the one place that ends sessions (`end`, `endAllForUser`,
+  `endAllForUserOps` for use inside a transaction; also sets `devicesSignedOutAt`); old-token row id = keyed hash of the
+  token (`legacySessionId`); `findOrCreateLegacy` (INSERT … ON CONFLICT DO NOTHING, so parallel requests share one row);
+  `touch`; clean-up. Expired rows are not counted or changed when signing out all devices.
+- `utils/jwt.ts`: token carries `sid`; signed with an explicit expiry (`SESSION_TTL_MS` = 7 days, unchanged); cookie
+  `maxAge` ends with the token.
+- `middleware/authenticate.ts`: Session lookup added to the existing `Promise.all`; refused if ended, expired, missing
+  or another user's; pre-36F token upgraded once (same expiry, new cookie) unless issued before `devicesSignedOutAt`;
+  `lastSeenAt` / `lastIp` written at most once a minute, not awaited; `req.user.sessionId`.
+- `services/auth.service.ts` + `controllers/auth.controller.ts`: sign-in creates the row; sign-out ends it and records
+  "Signed out"; own password change keeps the current device; forgot-password reset ends every device; both record
+  `devicesSignedOut` in the security row.
+- `repositories/user.repository.ts`: `updatePasswordHash` is the only password write and always ends sessions in the same
+  transaction; `permanentDelete` also ends sessions in its transaction.
+- `services/user.service.ts`: deactivate, suspend (also by a Manager), reject, delete end all sessions (`ACCOUNT_BLOCKED`).
+- `services/securityLog.service.ts`: events `LOGOUT` ("Signed out") and `SESSION_REVOKED` ("Signed out by Admin");
+  `developer.service.ts`: both in the "Sign-ins" filter group; `schemas/developer.schema.ts`: filters + sessions query.
+- `services/activeUsers.service.ts` (new) + `developer.controller.ts` + `routes/api/developer.ts` (Admin only):
+  `GET /developer/sessions`, `GET /developer/sessions/people`, `POST /developer/sessions/:id/revoke`,
+  `POST /developer/users/:id/revoke-sessions`; Overview gains `sessions.activeNow`. Own current device: 400.
+- `services/logRetention.service.ts`: the daily run also deletes Session rows ended or expired over 30 days ago.
+- `services/systemInfo.service.ts`: Database & Storage lists "Sign-in sessions" (30-day clean-up).
+
+**Frontend**
+- `pages/developer/ActiveUsers.tsx` (new, lazy-loaded), tab "Active Users" after Employee Activity (`DeveloperLayout.tsx`,
+  `App.tsx`): status / person filters, 25 per page, refresh every 60 s only while open and visible, Refresh button,
+  confirmations, "This device (you)" without buttons; own other devices: "Sign out my other devices".
+- `DeveloperOverview.tsx`: "Active now" card + link. `lib/developer.ts`: types, labels ("Signed-out device",
+  "Signed-out device IP address" so they are not confused with the Admin's own device in the details).
+- `ChangePassword.tsx`: success message says the other devices are signed out.
+
+### Tests (all local, Docker copies of the 2026-12-31 11:07 production backup restore; WhatsApp dry-run)
+
+| Suite | Result |
+|---|---|
+| 36F API (new) | **146 / 146** |
+| 36F browser (new, Playwright, several browsers at once) | **43 / 43** |
+| 36A | 36 / 36 + 20 / 20 |
+| 36B | 26 / 26 + 18 / 18 |
+| 36B ext | 92 / 92 + 39 / 39 |
+| 36C | 103 / 103 + 32 / 32 |
+| 36D | 62 / 62 + 30 / 30 |
+| 36E | 72 / 72 + 64 / 64 |
+| Language toggle | 36 / 36 + 30 / 30 |
+| Phase 32 WhatsApp: D1 56/56, D2 19/19, D3 35/35, OC API 28/28 + UI 19/19, regress OFF 14/14 + 17/17, ON 22/22 + 17/17 | all pass |
+| Phase 32 C1 | 21 / 23 (same 2 old checks as before 36F: they send no consent choice, refused since Phase 32 D1) |
+
+36F API test covers: migration; sign-in row (7 days, IP, device); last seen at most once a minute; sign-out (+ record,
+old cookie refused, broken / missing cookie); Admin one device / all devices / own account keeps current device;
+403 for Manager and Employee and 401 signed out on all 4 addresses; expired / foreign / missing rows; old tokens (6
+parallel requests → one row, same expiry, new cookie, revoked stays revoked, refused if issued before
+`devicesSignedOutAt`, sign-out without a row); own password change; forgot-password reset; suspend by Manager,
+deactivate, reject, delete, permanent delete; statuses, filters, paging, Overview count, Database tab, Security groups,
+Employee Activity; clean-up (only rows ended / expired over 30 days); no token / cookie / session id in any log row;
+only the shared place writes `passwordHash`; speed (40 × `/auth/me` average 3.6 ms locally; lookup by primary key);
+WhatsApp and every business table unchanged.
+
+Old test copies updated for 36F (test-side only): 36E expects 37 migrations and 8 tabs, and signs in again after its
+2029 faked-clock clean-up (which correctly removes today's sessions, long expired by 2029); 36D's test data keeps its
+2 Trash orders inside their 30 days (they expired 26 Dec and the existing Trash purge removed them; not 36F).
+Build: backend tsc + eslint, frontend tsc + eslint (changed files) + vite build all clean.
+
+### Remaining notes (no action needed for deploy)
+
+- Login rate limit (5 per 15 minutes per IP, unchanged) applies as before; the browser test signs extra browsers in
+  through the API to stay under it.
+- The Active Users list shows browsers from their first request after release; unused browsers appear when used.
+- A pre-36F browser that is never used again simply expires within 7 days of its old sign-in.
+
+### Before deploying (separate approval)
+
+Fresh production backup + restore check, migration rehearsal on it (expect 37 migrations, Session empty, User rows
+unchanged apart from the empty column), then commit only the 36F files. Release effect: nobody is signed out.
+Rollback: revert the commit; old code ignores `sid`, so everyone stays signed in; table and column can stay.

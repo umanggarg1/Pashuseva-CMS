@@ -11,6 +11,8 @@ declare global {
         // not "no access." See utils/dataScope.ts.
         customerDataScope: DataScope | null;
         orderDataScope: DataScope | null;
+        // Phase 36F: this browser's Session row ("this device").
+        sessionId?: string;
       };
     }
   }

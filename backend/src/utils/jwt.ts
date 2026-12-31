@@ -3,22 +3,32 @@ import config from '../config';
 import type { Role } from '../generated/prisma/enums';
 
 export const AUTH_COOKIE_NAME = 'crm_session';
-const EXPIRES_IN = '7d';
+// The sign-in length (unchanged by Phase 36F).
+export const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 export interface AuthTokenPayload {
   sub: number;
   role: Role | null;
+  // Phase 36F: the Session row id. Missing in tokens issued before 36F.
+  sid?: string;
 }
 
-export function signAuthToken(payload: AuthTokenPayload) {
-  return jwt.sign(payload, config.jwtSecret, { expiresIn: EXPIRES_IN });
+export interface VerifiedAuthToken extends AuthTokenPayload {
+  iat: number; // seconds
+  exp: number; // seconds
 }
 
-export function verifyAuthToken(token: string): AuthTokenPayload {
-  return jwt.verify(token, config.jwtSecret) as unknown as AuthTokenPayload;
+// Phase 36F: the expiry is given explicitly so the token, the Session row and the
+// cookie all end at the same moment (an upgraded pre-36F token keeps its expiry).
+export function signAuthToken(payload: AuthTokenPayload, expiresAt: Date) {
+  return jwt.sign({ ...payload, exp: Math.floor(expiresAt.getTime() / 1000) }, config.jwtSecret);
 }
 
-export function authCookieOptions() {
+export function verifyAuthToken(token: string): VerifiedAuthToken {
+  return jwt.verify(token, config.jwtSecret) as unknown as VerifiedAuthToken;
+}
+
+export function authCookieOptions(expiresAt?: Date) {
   // Production was direct cross-site for a while (frontend calling the backend's
   // real onrender.com URL from the browser) — that needed SameSite=None, fixed
   // after a real-browser cookie-jar test (Playwright, not curl — curl ignores
@@ -43,7 +53,8 @@ export function authCookieOptions() {
     httpOnly: true,
     secure: isProd,
     sameSite,
-    maxAge: 7 * 24 * 60 * 60 * 1000,
+    // Phase 36F: ends with the token (7 days from sign-in, as before).
+    maxAge: expiresAt ? Math.max(0, expiresAt.getTime() - Date.now()) : SESSION_TTL_MS,
     path: '/',
   };
 }

@@ -23,6 +23,8 @@ export type DownloadHistoryQuery = z.infer<typeof downloadHistoryQuerySchema>;
 // (who did it, or whose account it was).
 export const SECURITY_EVENT_FILTERS = [
   'LOGIN',
+  'LOGOUT',
+  'SESSION_REVOKED',
   'PASSWORD_CHANGED',
   'PASSWORD_RESET',
   'PASSWORD_RESET_REQUESTED',
@@ -106,3 +108,14 @@ export const reportDownloadLogSchema = z
   });
 
 export type ReportDownloadLog = z.infer<typeof reportDownloadLogSchema>;
+
+// Phase 36F: Developer → Active Users. SIGNED_IN (default) = every sign-in not
+// ended; ALL = including signed out / expired.
+export const SESSION_STATUS_FILTERS = ['SIGNED_IN', 'ACTIVE', 'IDLE', 'OFFLINE', 'ENDED', 'ALL'] as const;
+export const sessionsQuerySchema = z.object({
+  status: z.enum(SESSION_STATUS_FILTERS).default('SIGNED_IN'),
+  userId: z.coerce.number().int().positive().optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(25),
+});
+export type SessionsQuery = z.infer<typeof sessionsQuerySchema>;

@@ -122,7 +122,8 @@ const LEGACY_ACTIONS = Object.values(LEGACY_SECURITY_ACTIONS).flat();
 const SECURITY_BASE: Prisma.AuditLogWhereInput = {
   OR: [{ module: SECURITY_MODULE }, { module: null, action: { in: LEGACY_ACTIONS } }],
 };
-const LOGIN_EVENTS: SecurityEvent[] = ['LOGIN'];
+// Phase 36F: sign-outs belong with sign-ins (not with account changes).
+const LOGIN_EVENTS: SecurityEvent[] = ['LOGIN', 'LOGOUT', 'SESSION_REVOKED'];
 const PASSWORD_EVENTS: SecurityEvent[] = ['PASSWORD_CHANGED', 'PASSWORD_RESET', 'PASSWORD_RESET_REQUESTED'];
 
 function actionsFor(event: SecurityHistoryQuery['event']): string[] | null {

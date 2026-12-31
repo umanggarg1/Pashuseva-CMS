@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import prisma from '../lib/prisma';
 import type { Role, AccountStatus, DataScope } from '../generated/prisma/enums';
+import { sessionRepository } from './session.repository';
 
 export const userRepository = {
   // findByEmail deliberately does NOT exclude trashed — signup/login need to see a
@@ -141,8 +142,23 @@ export const userRepository = {
     return prisma.user.update({ where: { id }, data });
   },
 
-  updatePasswordHash(id: number, passwordHash: string) {
-    return prisma.user.update({ where: { id }, data: { passwordHash } });
+  // Phase 36F: the ONLY place an existing account's password is written (account
+  // creation and signup set the first one). Every caller signs out the person's
+  // other devices in the same transaction (PHASE36_TODO.md section 15, decision 2):
+  // - your own change: pass keepSessionId = the device you are on (it stays signed in);
+  // - forgot-password reset (or any future Admin reset): pass nothing (all devices end).
+  // Returns how many sessions were ended.
+  async updatePasswordHash(
+    id: number,
+    passwordHash: string,
+    opts: { keepSessionId?: string; byUserId?: number | null } = {}
+  ) {
+    const now = new Date();
+    const [ended] = await prisma.$transaction([
+      ...sessionRepository.endAllForUserOps(id, 'PASSWORD_CHANGED', opts.byUserId ?? null, opts.keepSessionId, now),
+      prisma.user.update({ where: { id }, data: { passwordHash } }),
+    ]);
+    return ended.count;
   },
 
   updateLastLogin(id: number) {
@@ -225,17 +241,22 @@ export const userRepository = {
   // email replaced (email must stay unique, hence the placeholder), phone cleared,
   // password replaced with an unusable random hash as defense-in-depth (findById
   // already excludes this row entirely, so login was already impossible either way).
-  permanentDelete(id: number) {
-    return prisma.user.update({
-      where: { id },
-      data: {
-        name: `Deleted Employee #${id}`,
-        email: `deleted-user-${id}@deleted.invalid`,
-        phone: null,
-        passwordHash: crypto.randomBytes(32).toString('hex'),
-        purgedAt: new Date(),
-      },
-    });
+  // Phase 36F: all of the person's sessions end in the same transaction.
+  async permanentDelete(id: number, byUserId: number | null = null) {
+    const [, , user] = await prisma.$transaction([
+      ...sessionRepository.endAllForUserOps(id, 'ACCOUNT_BLOCKED', byUserId),
+      prisma.user.update({
+        where: { id },
+        data: {
+          name: `Deleted Employee #${id}`,
+          email: `deleted-user-${id}@deleted.invalid`,
+          phone: null,
+          passwordHash: crypto.randomBytes(32).toString('hex'),
+          purgedAt: new Date(),
+        },
+      }),
+    ]);
+    return user;
   },
 
   findExpired() {

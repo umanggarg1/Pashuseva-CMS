@@ -12,6 +12,7 @@ import {
   type Permission,
 } from '../schemas/permission.schema';
 import type { Role, AccountStatus, DataScope } from '../generated/prisma/enums';
+import { sessionRepository } from '../repositories/session.repository';
 
 type ActingUser = {
   id: number;
@@ -176,6 +177,8 @@ export const userService = {
   async updateStatus(id: number, status: 'ACTIVE' | 'INACTIVE', actingUser: ActingUser) {
     await assertManagesUser(actingUser, id);
     const user = await userRepository.updateStatus(id, status);
+    // Phase 36F (decision 3): a deactivated account's devices are signed out.
+    if (status === 'INACTIVE') await sessionRepository.endAllForUser(id, 'ACCOUNT_BLOCKED', actingUser.id);
     return sanitizeUser(user);
   },
 
@@ -227,6 +230,8 @@ export const userService = {
     }
 
     const user = await userRepository.reject(id, actingUser.id);
+    // Phase 36F: a rejected sign-up's devices are signed out (owner, 2026-12-31).
+    await sessionRepository.endAllForUser(id, 'ACCOUNT_BLOCKED', actingUser.id);
     return sanitizeUser(user);
   },
 
@@ -241,6 +246,8 @@ export const userService = {
     }
 
     const user = await userRepository.suspend(id, actingUser.id);
+    // Phase 36F (decision 3): also when a Manager suspends their own Employee.
+    await sessionRepository.endAllForUser(id, 'ACCOUNT_BLOCKED', actingUser.id);
     return sanitizeUser(user);
   },
 
@@ -388,6 +395,8 @@ export const userService = {
 
     const expiresAt = computeDeletionExpiry();
     const user = await userRepository.softDelete(id, actingUser.id, expiresAt);
+    // Phase 36F (decision 3): a deleted account's devices are signed out.
+    await sessionRepository.endAllForUser(id, 'ACCOUNT_BLOCKED', actingUser.id);
     await auditLogRepository.create({
       userId: actingUser.id,
       action: `Deleted ${target.role === 'MANAGER' ? 'Manager' : 'Employee'}`,
@@ -448,7 +457,7 @@ export const userService = {
     const existing = await userRepository.findTrashedById(id);
     if (!existing) throw new NotFoundError('This account is not in Trash');
 
-    const user = await userRepository.permanentDelete(id);
+    const user = await userRepository.permanentDelete(id, actingUser?.id ?? null);
     await auditLogRepository.create({
       userId: actingUser?.id,
       action: `Permanently Deleted ${existing.role === 'MANAGER' ? 'Manager' : 'Employee'}`,

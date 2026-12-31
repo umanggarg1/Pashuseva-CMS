@@ -114,7 +114,7 @@ safeguard passes: consent YES, a valid WhatsApp number, permission, not cancelle
 | Phase 36A prerequisite: Neon storage check | **Done 2026-12-18:** Free plan, 0.17 GB of 1 GB used; compute 40.32 of 100 CU-hrs |
 | Show Brave by name (store `Sec-CH-UA` brands; see `PHASE36_TODO.md` section 3) | Idea only: kept in docs, **not to be built now** (owner, 2026-12-18) |
 | Scrub a permanently deleted customer's old values from `CustomerActivity.metadata` / older Trash rows (found in 36D; 36D already hides them) | Owner decision |
-| Build Phase 36F (Active Users; plan + decisions in `PHASE36_TODO.md` section 15) | Owner approval (36E is deployed) |
+| Deploy Phase 36F (Active Users & sign-in sessions; built + tested locally 2026-12-31, `PHASE36_TODO.md` sections 18–19; migration adds the `Session` table + empty `User.devicesSignedOutAt`; nobody is signed out at release). Tests: 36F API 146/146, browser 43/43; 36A–36E, language toggle and Phase 32 WhatsApp regression all pass (C1 21/23 as before) | Owner approval (backup + restore check first) |
 | Fix 2 pre-existing 500-vs-400 issues (non-numeric order id; malformed JSON body) | Owner decision |
 | Commit + push the Resend-for-old-orders change | Owner GO |
 | Commit the local doc updates (`PHASE32_TODO.md`, this file) and the `ResendMessageDialog.tsx` lint fix | Owner GO |
@@ -252,3 +252,12 @@ There are no WhatsApp activation approvals pending: both types are ON, by the ow
 - **Production Verified:** owner confirmed the toggle works in Add Customer and Create Order (nothing saved during the check).
 - **Next:** the first real order with a changed language should show "WhatsApp message language changed" (via Create Order) in customer history. Pending: 36F build (approval), owner decisions
   on the 500-vs-400 fixes and the purged-customer scrub.
+
+## Session handoff — 2026-12-31 ~13:30 IST (Phase 36F built, not deployed)
+
+- 36F code is in the working tree, **uncommitted** (owner: local build only). Local doc commits `5744c5d`, `881e4f0` are
+  unpushed.
+- Tests on copies of the 2026-12-31 11:07 backup restore: 36F API 146/146, browser 43/43; full regression passes
+  (details in `PHASE36_TODO.md` section 19). Local test databases from today dropped; no test servers left running.
+- Not bundled: the 2 pre-existing 500-vs-400 fixes, the purged-customer scrub, Brave naming.
+- **Next:** owner's decision on deploying 36F (fresh backup + restore check + migration rehearsal first).

@@ -14,6 +14,8 @@ const TABS = [
   { to: '/developer/downloads', label: 'Download History', end: false, adminOnly: true },
   { to: '/developer/security', label: 'Security & Login', end: false, adminOnly: true },
   { to: '/developer/activity', label: 'Employee Activity', end: false, adminOnly: true },
+  // Phase 36F
+  { to: '/developer/active-users', label: 'Active Users', end: false, adminOnly: true },
   { to: '/developer/messaging', label: 'WhatsApp Messaging', end: false, adminOnly: false },
   { to: '/developer/system', label: 'System Information', end: false, adminOnly: true },
   { to: '/developer/database', label: 'Database & Storage', end: false, adminOnly: true },

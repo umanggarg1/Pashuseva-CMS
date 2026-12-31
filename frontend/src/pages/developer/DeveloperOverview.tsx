@@ -48,7 +48,14 @@ export default function DeveloperOverview() {
         <Stat label="Failed sign-ins, last 7 days" value={d?.security.failedLogins7Days} hint="Wrong password, unknown email or blocked account" />
         <Stat label="Account changes, last 7 days" value={d?.security.accountChanges7Days} hint="Created, approved, suspended, role or permission changes" />
       </div>
-      <div className="text-right">
+      {/* Phase 36F */}
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Stat label="Active now" value={d?.sessions.activeNow} hint="People who used the CRM in the last 5 minutes" />
+      </div>
+      <div className="flex justify-end gap-4">
+        <Link to="/developer/active-users" className="text-sm text-primary hover:underline">
+          Active Users
+        </Link>
         <Link to="/developer/security" className="text-sm text-primary hover:underline">
           Security & Login history
         </Link>

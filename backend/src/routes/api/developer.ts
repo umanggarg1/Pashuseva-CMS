@@ -7,7 +7,7 @@ import { requireRole } from '../../middleware/authorize';
 const router = Router();
 
 // Phase 36A: the Developer section is Admin-only (PHASE36_TODO.md decision #5).
-// Read-only: no route here can change or delete a log row.
+// No route here can change or delete a log row (36F's sign-out routes end sessions only).
 router.use(authenticate, requireRole('ADMIN'));
 
 router.get('/overview', asyncHandler(developerController.overview));
@@ -21,5 +21,11 @@ router.get('/activity/export', asyncHandler(developerController.activityExport))
 // Phase 36E: read-only System Information and Database & Storage.
 router.get('/system', asyncHandler(developerController.system));
 router.get('/database', asyncHandler(developerController.database));
+// Phase 36F: Active Users. The two POSTs only sign out sign-in sessions; they never
+// change or delete a log row.
+router.get('/sessions', asyncHandler(developerController.sessions));
+router.get('/sessions/people', asyncHandler(developerController.sessionPeople));
+router.post('/sessions/:id/revoke', asyncHandler(developerController.revokeSession));
+router.post('/users/:id/revoke-sessions', asyncHandler(developerController.revokeUserSessions));
 
 export default router;

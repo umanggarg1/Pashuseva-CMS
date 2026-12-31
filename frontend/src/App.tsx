@@ -41,6 +41,8 @@ const EmployeeActivity = lazy(() => import('./pages/developer/EmployeeActivity')
 const MessagingSettings = lazy(() => import('./pages/MessagingSettings'));
 const SystemInformation = lazy(() => import('./pages/developer/SystemInformation'));
 const DatabaseStorage = lazy(() => import('./pages/developer/DatabaseStorage'));
+// Phase 36F
+const ActiveUsers = lazy(() => import('./pages/developer/ActiveUsers'));
 
 // Phase 36E: the old Settings → WhatsApp Messaging address, kept for bookmarks.
 function OldMessagingRedirect() {
@@ -134,6 +136,7 @@ export default function App() {
               <Route path="downloads" element={<DownloadHistory />} />
               <Route path="security" element={<SecurityHistory />} />
               <Route path="activity" element={<EmployeeActivity />} />
+              <Route path="active-users" element={<ActiveUsers />} />
               <Route path="system" element={<SystemInformation />} />
               <Route path="database" element={<DatabaseStorage />} />
             </Route>

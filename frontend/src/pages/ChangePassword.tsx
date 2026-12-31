@@ -48,7 +48,8 @@ export default function ChangePassword() {
         body: JSON.stringify(values),
       }),
     onSuccess: () => {
-      toast.success('Password changed successfully');
+      // Phase 36F: the password change also signs out the person's other devices.
+      toast.success('Password changed successfully. Your other devices are signed out; this one stays signed in.');
       navigate('/');
     },
     onError: (err) =>

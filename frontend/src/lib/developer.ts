@@ -52,6 +52,8 @@ export interface DeveloperOverview {
   downloads: { today: number; last7Days: number; failedOrDenied7Days: number };
   // Phase 36C
   security: { loginsToday: number; failedLogins7Days: number; accountChanges7Days: number };
+  // Phase 36F
+  sessions: { activeNow: number };
   recent: DownloadRow[];
 }
 
@@ -275,6 +277,8 @@ export function formatBytes(bytes: number | null): string | null {
 
 export type SecurityEvent =
   | 'LOGIN'
+  | 'LOGOUT'
+  | 'SESSION_REVOKED'
   | 'PASSWORD_CHANGED'
   | 'PASSWORD_RESET'
   | 'PASSWORD_RESET_REQUESTED'
@@ -330,6 +334,8 @@ export interface SecurityListResponse {
 
 export const EVENT_LABEL: Record<SecurityEvent, string> = {
   LOGIN: 'Sign-in',
+  LOGOUT: 'Signed out',
+  SESSION_REVOKED: 'Signed out by Admin',
   PASSWORD_CHANGED: 'Password changed',
   PASSWORD_RESET: 'Password reset by link',
   PASSWORD_RESET_REQUESTED: 'Password reset requested',
@@ -400,6 +406,11 @@ const DETAIL_LABEL: Record<string, string> = {
   managerName: 'Manager',
   trashUntil: 'In Trash until',
   why: 'Reason',
+  // Phase 36F
+  scope: 'Signed out',
+  device: 'Signed-out device',
+  deviceIp: 'Signed-out device IP address',
+  devicesSignedOut: 'Devices signed out',
 };
 
 const ENUM_LABEL: Record<string, string> = {
@@ -413,6 +424,10 @@ const ENUM_LABEL: Record<string, string> = {
   REJECTED: 'Rejected',
   ALL: 'All',
   ASSIGNED: 'Assigned only',
+  // Phase 36F
+  ONE_DEVICE: 'One device',
+  ALL_DEVICES: 'All devices',
+  ALL_OTHER_DEVICES: 'All other devices (own account)',
 };
 
 function detailValue(key: string, v: unknown): string {
@@ -626,7 +641,7 @@ export interface SystemInfo {
   };
 }
 
-export type LogRetention = 'TWO_YEARS' | 'KEPT' | 'KEPT_BUSINESS' | 'KEPT_WHATSAPP';
+export type LogRetention = 'TWO_YEARS' | 'KEPT' | 'KEPT_BUSINESS' | 'KEPT_WHATSAPP' | 'SESSIONS_30_DAYS';
 
 export interface DatabaseInfo {
   checkedAt: string;
@@ -642,6 +657,7 @@ export const RETENTION_LABEL: Record<LogRetention, string> = {
   KEPT: 'Kept (not cleaned up)',
   KEPT_BUSINESS: 'Kept (business history, never cleaned up)',
   KEPT_WHATSAPP: 'Kept (not cleaned up)',
+  SESSIONS_30_DAYS: 'Deleted by the daily clean-up 30 days after sign-out or expiry',
 };
 
 /** Frontend build info, set by vite.config.ts at build time (Vercel's commit). */
@@ -664,4 +680,83 @@ export function uptimeText(seconds: number): string {
 export function sizeText(bytes: number): string {
   if (bytes >= 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
   return formatBytes(bytes) ?? '';
+}
+
+// ── Phase 36F: Active Users ─────────────────────────────────────────────────
+
+export type SessionStatus = 'ACTIVE' | 'IDLE' | 'OFFLINE' | 'ENDED';
+
+export interface SessionRow {
+  id: string;
+  userId: number;
+  name: string;
+  email: string;
+  role: string | null;
+  userDeleted: boolean;
+  signedInAt: string;
+  lastSeenAt: string;
+  expiresAt: string;
+  ip: string | null;
+  // Set only when the latest request came from a different IP.
+  lastIp: string | null;
+  userAgent: string | null;
+  device: string | null;
+  // Signed in before Phase 36F (sign-in time from the old token).
+  beforeTracking: boolean;
+  status: SessionStatus;
+  endedAt: string | null;
+  endReason: 'LOGOUT' | 'ADMIN' | 'PASSWORD_CHANGED' | 'ACCOUNT_BLOCKED' | 'EXPIRED' | null;
+  endedByName: string | null;
+  // The Admin's own current sign-in (no sign-out button).
+  current: boolean;
+}
+
+export interface SessionListResponse {
+  data: SessionRow[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export const SESSION_STATUS_LABEL: Record<SessionStatus, string> = {
+  ACTIVE: 'Active',
+  IDLE: 'Idle',
+  OFFLINE: 'Offline',
+  ENDED: 'Signed out',
+};
+
+export const SESSION_STATUS_HINT: Record<SessionStatus, string> = {
+  ACTIVE: 'Used in the last 5 minutes',
+  IDLE: 'Last used 5–30 minutes ago',
+  OFFLINE: 'Not used for over 30 minutes, still signed in',
+  ENDED: 'Signed out or expired',
+};
+
+export const SESSION_FILTER_OPTIONS: { value: string; label: string }[] = [
+  { value: 'SIGNED_IN', label: 'Everyone signed in' },
+  { value: 'ACTIVE', label: 'Active' },
+  { value: 'IDLE', label: 'Idle' },
+  { value: 'OFFLINE', label: 'Offline' },
+  { value: 'ENDED', label: 'Signed out / ended' },
+  { value: 'ALL', label: 'All, including ended' },
+];
+
+export const END_REASON_LABEL: Record<NonNullable<SessionRow['endReason']>, string> = {
+  LOGOUT: 'Signed out',
+  ADMIN: 'Signed out by Admin',
+  PASSWORD_CHANGED: 'Password changed or reset',
+  ACCOUNT_BLOCKED: 'Account suspended, deactivated, rejected or deleted',
+  EXPIRED: 'Sign-in expired (7 days)',
+};
+
+/** "3 min ago", "2 h ago", "4 days ago". */
+export function timeAgo(iso: string, now = Date.now()): string {
+  const s = Math.max(0, Math.round((now - new Date(iso).getTime()) / 1000));
+  if (s < 60) return 'just now';
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m} min ago`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h} h ago`;
+  const d = Math.floor(h / 24);
+  return `${d} day${d === 1 ? '' : 's'} ago`;
 }
