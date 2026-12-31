@@ -1,6 +1,6 @@
 # Phase 36 — Developer Control Center (Overview / Proposal)
 
-**Status: 36A Deployed + Production Verified 2026-12-18 (commit `463580a`; section 10). 36B Deployed + Production Verified 2026-12-18, commit `77b98da` (section 11). 36C Deployed + Production Verified 2026-12-18, commit `b7c5000` (section 12). 36D Deployed + Production Verified 2026-12-19, commit `e4e4f1b` (section 14). 36E Deployed 2026-12-31, commit `0f46814` (sections 16–17), waiting for the owner's check in the app. 36F (Active Users & Sign-in Sessions) plan reviewed, decisions recorded, building not approved; comes after 36E (section 15).**
+**Status: 36A Deployed + Production Verified 2026-12-18 (commit `463580a`; section 10). 36B Deployed + Production Verified 2026-12-18, commit `77b98da` (section 11). 36C Deployed + Production Verified 2026-12-18, commit `b7c5000` (section 12). 36D Deployed + Production Verified 2026-12-19, commit `e4e4f1b` (section 14). 36E Deployed + Production Verified 2026-12-31, commit `0f46814` (sections 16–17). 36F (Active Users & Sign-in Sessions) plan reviewed, decisions recorded, building not approved; comes after 36E (section 15).**
 Source: the owner's pasted "Developer Tab / Developer Control Center" proposal, checked against
 the code as it is at commit `28ceb9b`.
 
@@ -880,7 +880,7 @@ Checked in the code 2026-12-19:
 
 ## 16. Phase 36E: WhatsApp page move, System & Database information, Trash detail fix, log clean-up (plan, for the owner's review, 2026-12-19)
 
-**Status: Approved for building 2026-12-19 with all 4 recommendations; built and tested locally (section 17). Deployed 2026-12-31, commit `0f46814`.**
+**Status: Approved for building 2026-12-19 with all 4 recommendations; built and tested locally (section 17). Deployed + Production Verified 2026-12-31, commit `0f46814`.**
 Scope from section 8: move the whole WhatsApp Messaging page into Developer, add System Information and
 Database & Storage Information, fix `findAuditAbout`, and add the retention clean-up.
 
@@ -1186,5 +1186,5 @@ The owner approved: "Yes, start Phase 36E deployment with fresh backup first".
    index `AuditLog_targetUserId_idx` present; 80/80 Trash rows have `targetUserId` = `meta.userId`; AuditLog content equals
    the local rehearsal result exactly; the other 27 tables unchanged; `MessageTemplateStatus` only got a new `checkedAt`
    (template refresh at Render start, 10:37 IST; all 20 still APPROVED); switches ON/ON.
-7. **Waiting for:** the owner to open Developer → System Information (should show commit `0f46814` for backend and
-   frontend), Database & Storage, and WhatsApp.
+7. **Production Verified** 2026-12-31: the owner confirmed System Information shows `0f46814` and all 3 tabs
+   (System Information, Database & Storage, WhatsApp) work.
