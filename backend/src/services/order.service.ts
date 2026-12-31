@@ -17,7 +17,14 @@ import type { Role, OrderStatus, DeliveryStatus, PaymentStatus, DataScope } from
 import { createHash } from 'node:crypto';
 import { enqueueOrderMessage, eventKeyFor } from './messaging/message.service';
 import { kickOrderMessages } from './messaging/dispatcher';
-import { staffConsentFields, consentLabel, CONSENT_RECORDED_ACTIVITY, CONSENT_CHANGED_ACTIVITY } from '../utils/whatsappConsent';
+import {
+  staffConsentFields,
+  consentLabel,
+  languageLabel,
+  CONSENT_RECORDED_ACTIVITY,
+  CONSENT_CHANGED_ACTIVITY,
+  LANGUAGE_CHANGED_ACTIVITY,
+} from '../utils/whatsappConsent';
 import type {
   CreateOrderInput,
   UpdateOrderInput,
@@ -730,6 +737,11 @@ export const orderService = {
       // (e.g. the customer replied STOP), it is never overwritten.
       if (input.whatsappConsentChange && !input.newCustomer) {
         await applyOrderConsentChange(tx, customerId, input.whatsappConsentChange, actingUser.id, created.orderNumber);
+      }
+      // Owner decision 2026-12-24: the message language chosen while booking. Same
+      // transaction, also BEFORE the confirmation record, so that message uses it.
+      if (input.whatsappLanguageChange && !input.newCustomer) {
+        await applyOrderLanguageChange(tx, customerId, input.whatsappLanguageChange.to, actingUser.id, created.orderNumber);
       }
 
       // Phase 32 C2: the order-confirmation WhatsApp record, in THIS transaction (it
@@ -1647,6 +1659,31 @@ async function applyOrderConsentChange(
         at: current?.whatsappConsentAt ?? null,
       },
     }
+  );
+}
+
+/**
+ * Save the WhatsApp message language staff chose in Create Order. Unlike consent there
+ * is no conflict check: the language only picks the template, and the staff member is
+ * with the customer right now. History (from → to) uses the value actually saved; if it
+ * already equals the choice, nothing changes and no history entry is written.
+ */
+async function applyOrderLanguageChange(
+  tx: Prisma.TransactionClient,
+  customerId: number,
+  to: 'EN' | 'HI',
+  actingUserId: number,
+  orderNumber: string
+) {
+  const current = await tx.customer.findUnique({ where: { id: customerId }, select: { preferredLanguage: true } });
+  if (!current || current.preferredLanguage === to) return;
+  await tx.customer.update({ where: { id: customerId }, data: { preferredLanguage: to } });
+  await customerRepository.recordActivity(
+    customerId,
+    LANGUAGE_CHANGED_ACTIVITY,
+    actingUserId,
+    { from: languageLabel(current.preferredLanguage), to: languageLabel(to), via: `Create Order ${orderNumber}` },
+    tx
   );
 }
 

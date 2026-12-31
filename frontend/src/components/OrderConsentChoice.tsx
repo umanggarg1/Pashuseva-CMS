@@ -1,7 +1,10 @@
 import { MessageCircle } from 'lucide-react';
 
+import LanguageToggle from '@/components/LanguageToggle';
 import { cn } from '@/lib/utils';
-import { CONSENT_OPTIONS, CONSENT_REMINDER, type ConsentSource, type WhatsappConsent } from '@/lib/whatsapp';
+import { CONSENT_OPTIONS, CONSENT_REMINDER, type ConsentSource, type MessageLanguage, type WhatsappConsent } from '@/lib/whatsapp';
+
+const LANGUAGE_NAME: Record<MessageLanguage, string> = { HI: 'Hindi', EN: 'English' };
 
 // Phase 32 (Create Order consent): an existing customer's WhatsApp consent, shown and
 // changeable while booking, without leaving Create Order. The saved value is preselected;
@@ -21,14 +24,23 @@ export default function OrderConsentChoice({
   at,
   value,
   onChange,
+  savedLanguage,
+  language,
+  onLanguageChange,
 }: {
   saved: WhatsappConsent;
   source?: ConsentSource | null;
   at?: string | null;
   value: WhatsappConsent;
   onChange: (value: WhatsappConsent) => void;
+  // Owner decision 2026-12-24: the message language, right below consent. Starts on the
+  // customer's saved language; a change is saved with the order, like consent.
+  savedLanguage: MessageLanguage;
+  language: MessageLanguage;
+  onLanguageChange: (value: MessageLanguage) => void;
 }) {
   const changed = value !== saved;
+  const languageChanged = language !== savedLanguage;
   const stop = source === 'CUSTOMER_STOP_REPLY';
   return (
     <div data-testid="order-consent" className="mt-3 space-y-2 rounded-md border p-3">
@@ -56,6 +68,15 @@ export default function OrderConsentChoice({
           ? `Will be saved as ${value} with this order (was ${saved}).`
           : savedText(saved, source, at)}
       </p>
+      <div className="space-y-1.5 border-t pt-2">
+        <p className="text-sm font-medium">Message language</p>
+        <LanguageToggle value={language} onChange={onLanguageChange} name="order-whatsapp-language" />
+        <p data-testid="order-language-status" className="text-xs text-muted-foreground">
+          {languageChanged
+            ? `Will be saved as ${LANGUAGE_NAME[language]} with this order (was ${LANGUAGE_NAME[savedLanguage]}).`
+            : `Saved: ${LANGUAGE_NAME[savedLanguage]}`}
+        </p>
+      </div>
     </div>
   );
 }

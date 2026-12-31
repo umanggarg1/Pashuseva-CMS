@@ -29,9 +29,11 @@ export const CONSENT_OPTIONS: { value: WhatsappConsent; label: string }[] = [
   { value: 'NO', label: 'NO – Customer declined' },
 ];
 
+// Toggle order and labels: [ हिंदी | English ] (owner decision 2026-12-24; new
+// customers start on हिंदी).
 export const LANGUAGE_OPTIONS: { value: MessageLanguage; label: string }[] = [
+  { value: 'HI', label: 'हिंदी' },
   { value: 'EN', label: 'English' },
-  { value: 'HI', label: 'Hindi' },
 ];
 
 export const WHATSAPP_NUMBER_ERROR = 'WhatsApp number must be a valid 10-digit Indian mobile number';

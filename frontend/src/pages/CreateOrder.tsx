@@ -27,7 +27,7 @@ import ErrorState from '@/components/ErrorState';
 import CustomerPicker, { type CustomerOption } from '@/components/CustomerPicker';
 import EmployeeMultiSelect from '@/components/EmployeeMultiSelect';
 import OrderConsentChoice from '@/components/OrderConsentChoice';
-import type { WhatsappConsent } from '@/lib/whatsapp';
+import type { MessageLanguage, WhatsappConsent } from '@/lib/whatsapp';
 import { apiFetch, ApiError } from '@/lib/api';
 import {
   clearSubmissionKey,
@@ -114,6 +114,15 @@ export default function CreateOrder() {
     savedConsent && consentChoice && consentChoice !== savedConsent
       ? { from: savedConsent, to: consentChoice, fromAt: selectedCustomer?.whatsappConsentAt ?? null }
       : undefined;
+  // WhatsApp message language (owner decision 2026-12-24): starts on the customer's saved
+  // language; a different choice is saved WITH the order (same transaction, server-side)
+  // and decides the confirmation's language. Untouched = nothing sent, no history entry.
+  const [languagePick, setLanguagePick] = useState<{ customerId: number; value: MessageLanguage } | null>(null);
+  const languageChoice = languagePick && languagePick.customerId === selectedCustomer?.id ? languagePick.value : null;
+  const savedLanguage: MessageLanguage = selectedCustomer?.preferredLanguage ?? 'EN';
+  const shownLanguage = languageChoice ?? savedLanguage;
+  const languageChange =
+    selectedCustomer && languageChoice && languageChoice !== savedLanguage ? { from: savedLanguage, to: languageChoice } : undefined;
 
   const [items, setItems] = useState<LineItem[]>([]);
   const [productSearch, setProductSearch] = useState('');
@@ -270,6 +279,7 @@ export default function CreateOrder() {
           estimatedDeliveryCharges: estimatedDeliveryCharges || undefined,
           ...(canAssignEmployees && { assignedEmployeeIds }),
           ...(consentChange && { whatsappConsentChange: consentChange }),
+          ...(languageChange && { whatsappLanguageChange: languageChange }),
         }),
       }),
     onSuccess: (order) => {
@@ -350,10 +360,15 @@ export default function CreateOrder() {
         </CardHeader>
         <CardContent>
           <CustomerPicker
-            value={selectedCustomer && shownConsent ? { ...selectedCustomer, whatsappConsent: shownConsent } : selectedCustomer}
+            value={
+              selectedCustomer && shownConsent
+                ? { ...selectedCustomer, whatsappConsent: shownConsent, preferredLanguage: shownLanguage }
+                : selectedCustomer
+            }
             onChange={(customer) => {
               setSelectedCustomer(customer);
               setConsentPick(null);
+              setLanguagePick(null);
             }}
           />
           {selectedCustomer && savedConsent && shownConsent && (
@@ -363,6 +378,9 @@ export default function CreateOrder() {
               at={selectedCustomer.whatsappConsentAt}
               value={shownConsent}
               onChange={(value) => setConsentPick({ customerId: selectedCustomer.id, value })}
+              savedLanguage={savedLanguage}
+              language={shownLanguage}
+              onLanguageChange={(value) => setLanguagePick({ customerId: selectedCustomer.id, value })}
             />
           )}
         </CardContent>

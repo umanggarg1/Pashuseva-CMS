@@ -3,12 +3,11 @@ import { MessageCircle } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import LanguageToggle from '@/components/LanguageToggle';
 import { cn } from '@/lib/utils';
 import {
   CONSENT_OPTIONS,
   CONSENT_REMINDER,
-  LANGUAGE_OPTIONS,
   type MessageLanguage,
   type WhatsappConsent,
 } from '@/lib/whatsapp';
@@ -101,20 +100,9 @@ export function WhatsappConsentFields({
         render={({ field }) => (
           <FormItem>
             <FormLabel>WhatsApp Message Language</FormLabel>
-            <Select value={field.value} onValueChange={field.onChange}>
-              <FormControl>
-                <SelectTrigger className="w-40" aria-label="WhatsApp Message Language">
-                  <SelectValue />
-                </SelectTrigger>
-              </FormControl>
-              <SelectContent>
-                {LANGUAGE_OPTIONS.map((o) => (
-                  <SelectItem key={o.value} value={o.value}>
-                    {o.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <FormControl>
+              <LanguageToggle value={field.value} onChange={field.onChange} />
+            </FormControl>
             <p className="text-xs text-muted-foreground">
               Only for the customer&apos;s WhatsApp messages. Names and products always stay in English; the CRM
               itself stays in English.

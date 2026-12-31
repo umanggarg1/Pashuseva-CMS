@@ -112,6 +112,13 @@ export const createOrderSchema = z
       })
       .refine((c) => c.from !== c.to, { message: 'whatsappConsentChange must change the value' })
       .optional(),
+    // Owner decision 2026-12-24: staff changed an EXISTING customer's WhatsApp message
+    // language while booking. Sent only when changed. Saved in the order's transaction,
+    // before the confirmation is queued, so the confirmation uses it.
+    whatsappLanguageChange: z
+      .object({ from: z.enum(['EN', 'HI']), to: z.enum(['EN', 'HI']) })
+      .refine((c) => c.from !== c.to, { message: 'whatsappLanguageChange must change the value' })
+      .optional(),
   })
   .refine((data) => Boolean(data.customerId) !== Boolean(data.newCustomer), {
     message: 'Provide exactly one of customerId or newCustomer',
@@ -120,6 +127,10 @@ export const createOrderSchema = z
   .refine((data) => !(data.whatsappConsentChange && data.newCustomer), {
     message: 'whatsappConsentChange is only for an existing customer (a new customer has its own whatsappConsent)',
     path: ['whatsappConsentChange'],
+  })
+  .refine((data) => !(data.whatsappLanguageChange && data.newCustomer), {
+    message: 'whatsappLanguageChange is only for an existing customer (a new customer has its own preferredLanguage)',
+    path: ['whatsappLanguageChange'],
   });
 
 export const updateOrderSchema = z.object({

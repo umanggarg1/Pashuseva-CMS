@@ -73,13 +73,14 @@ type CustomerFormValues = z.infer<typeof customerFormSchema>;
 
 // Phase 32 D1 defaults (Q2): the first phone is the WhatsApp number, consent YES is
 // preselected with the reminder to select it only after the customer agreed (NO is
-// one click away), message language English.
+// one click away). Message language: हिंदी for a new customer (owner decision
+// 2026-12-24; English is one tap away).
 const DEFAULT_VALUES: CustomerFormValues = {
   name: '',
   email: '',
   phones: [{ phone: '', label: 'Personal', isPrimary: true, isWhatsapp: true }],
   whatsappConsent: 'YES',
-  preferredLanguage: 'EN',
+  preferredLanguage: 'HI',
   line1: '',
   city: '',
   district: '',
