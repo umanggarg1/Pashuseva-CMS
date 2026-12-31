@@ -1,6 +1,6 @@
 # Phase 36 — Developer Control Center (Overview / Proposal)
 
-**Status: 36A Deployed + Production Verified 2026-12-18 (commit `463580a`; section 10). 36B Deployed + Production Verified 2026-12-18, commit `77b98da` (section 11). 36C Deployed + Production Verified 2026-12-18, commit `b7c5000` (section 12). 36D Deployed + Production Verified 2026-12-19, commit `e4e4f1b` (section 14). 36E Deployed + Production Verified 2026-12-31, commit `0f46814` (sections 16–17). 36F (Active Users & Sign-in Sessions) built and tested locally 2026-12-31 (sections 15, 18, 19); not committed or deployed, waiting for deploy approval.**
+**Status: 36A Deployed + Production Verified 2026-12-18 (commit `463580a`; section 10). 36B Deployed + Production Verified 2026-12-18, commit `77b98da` (section 11). 36C Deployed + Production Verified 2026-12-18, commit `b7c5000` (section 12). 36D Deployed + Production Verified 2026-12-19, commit `e4e4f1b` (section 14). 36E Deployed + Production Verified 2026-12-31, commit `0f46814` (sections 16–17). 36F (Active Users & Sign-in Sessions) Deployed + Production Verified 2026-12-31, commit `ff29330` (sections 15, 18, 19).**
 Source: the owner's pasted "Developer Tab / Developer Control Center" proposal, checked against
 the code as it is at commit `28ceb9b`.
 
@@ -1193,7 +1193,7 @@ The owner approved: "Yes, start Phase 36E deployment with fresh backup first".
 
 ## 18. Phase 36F: build plan (for the owner's review, 2026-12-31)
 
-**Status: Approved for building 2026-12-31 with all recommendations (Gap 1 (a) `User.devicesSignedOutAt`; rejected sign-ups also end sessions). Built and tested locally 2026-12-31 (section 19). Not committed or deployed.**
+**Status: Approved for building 2026-12-31 with all recommendations (Gap 1 (a) `User.devicesSignedOutAt`; rejected sign-ups also end sessions). Built and tested locally 2026-12-31 (section 19). Deployed + Production Verified 2026-12-31, commit `ff29330`.**
 It follows section 15 and the owner's 5 decisions there. This section lists the exact changes, two gaps found while
 reading the code (with a recommendation each), and the tests.
 
@@ -1319,9 +1319,10 @@ Active Users page accurate.
 
 ---
 
-## 19. Phase 36F: completion record (built and tested locally 2026-12-31; NOT committed, pushed or deployed)
+## 19. Phase 36F: completion record (built and tested locally 2026-12-31; deployed + production verified 2026-12-31, commit `ff29330`)
 
-**Status: Built and tested locally 2026-12-31. Waiting for the owner's separate approval to deploy.** Owner's approval
+**Status: Built and tested locally 2026-12-31. Deployed 2026-12-31 ~14:13 IST, commit `ff29330`; Production Verified 15:06 IST
+(see "Deployment" at the end of this section).** Owner's approval
 (2026-12-31): all three decisions in section 18, local build only, no commit / push / deploy / production migration /
 WhatsApp setting change.
 
@@ -1409,3 +1410,27 @@ Build: backend tsc + eslint, frontend tsc + eslint (changed files) + vite build 
 Fresh production backup + restore check, migration rehearsal on it (expect 37 migrations, Session empty, User rows
 unchanged apart from the empty column), then commit only the 36F files. Release effect: nobody is signed out.
 Rollback: revert the commit; old code ignores `sid`, so everyone stays signed in; table and column can stay.
+
+### Deployment (2026-12-31)
+
+The owner approved: "Start Phase 36F deployment with fresh backup first" (expired sign-ins counted in the "signed out"
+number, the "Signed-out device" labels and the test data updates approved; C1, 500-vs-400 and the purged-customer
+clean-up left open).
+1. **Backup** 14:10 IST: `D:\pashuseva\backups\pashuseva-full-2026-12-31_1410IST-prePhase36F.dump`
+   (516,486 bytes, SHA256 `8de799731253e315ab67707d2f2effbed914b45db17c7e696e5b98754e6c366e`, `.RESTORE.txt` alongside).
+   Production then: 36 migrations / 0 failed; Order 666, Customer 594, OutboundMessage 300, AuditLog 453, User 48;
+   switches ON/ON; 20 templates APPROVED.
+2. **Restore check:** restored locally, 0 errors; all 29 tables identical to production (row count + content md5).
+3. **Migration rehearsal** on a copy: 37 migrations, `migrate diff` = no drift, `Session` empty, User rows identical apart
+   from the new empty `devicesSignedOutAt` column, every other table unchanged.
+4. **Commit** `ff29330` (36F files + docs only; `PHASE30_TODO.md` not included), pushed with doc commit `881e4f0`.
+   Vercel live ~14:12 IST, Render ~14:13 IST (migration applied).
+5. **Read-only production check** after deploy: 37 migrations / 0 failed; `Session` table with 12 columns; 1 old sign-in
+   upgraded to a session (legacy), 0 ended; `devicesSignedOutAt` set for nobody (nobody signed out at release);
+   User fingerprint equals the rehearsal; switches ON/ON; 20 templates APPROVED (only `checkedAt` refreshed at Render
+   start); Order 666, Customer 594, OutboundMessage 300, Payment 187, Product 46.
+6. **Production Verified** 2026-12-31: the owner confirmed (1) System Information shows `ff29330`; (2) Active Users shows
+   "This device (you)"; (3) signing the phone out from Active Users sent it to sign-in on its next tap; (4) Security &
+   Login shows "Signed out by Admin". Read-only evidence: the iPhone session signed in 15:05:21 IST was ended with reason
+   `ADMIN` by the Admin at 15:06:37 IST, with a matching "Signed out by Admin" SECURITY row (15:06:37). Two earlier
+   ordinary sign-outs (14:58, 14:59 IST) recorded as "Signed out".

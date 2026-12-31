@@ -23,8 +23,8 @@ Deployed · Production Verified · Blocked.
 | Project | PashuSeva CRM (operated by Akash Enterprises, Kanina, Haryana) |
 | Hosting | Backend: Render `pashuseva-cms-1` (runs `prisma migrate deploy` on start). Frontend: Vercel. DB: Neon PostgreSQL 18 |
 | **First production deployment (PERMANENT)** | **22 August 2026** (IST). Evidence: git commits that day. `68c281c` 13:01 "harden for deployment", `c63fa4f` 14:33 Vercel config, `cdf5338` 15:09 "…referenced by the deployed app", `e95af48` 22:23 "…in production". The exact go-live time isn't recorded; the owner can confirm it. |
-| Latest change | 2026-12-18 16:07 IST: commit `77b98da` (Phase 36B) pushed with the owner's GO, together with docs `1c0c377`, `a3b4491`, `d87e927` |
-| Latest production deployment | **2026-12-18 ~16:08–16:10 IST: Phase 36B, commit `77b98da`, no migration** (Vercel live 16:08; Render restart). Before that: ~15:16 IST Phase 36A `463580a` (with migration) |
+| Latest change | 2026-12-31 ~14:11 IST: commit `ff29330` (Phase 36F, Active Users & sign-in sessions) pushed with the owner's approval, together with doc commit `881e4f0` |
+| Latest production deployment | **2026-12-31 ~14:12–14:13 IST: Phase 36F, commit `ff29330`, with migration `20261231120000_phase36f_sessions`** (Vercel ~14:12, Render ~14:13). **Production Verified 15:06 IST** (owner's 4 checks + read-only evidence). Before that: ~11:15 IST WhatsApp language toggle `b1fae0a`; ~10:37 IST Phase 36E `0f46814` |
 
 ## B. Current production state (read-only check 2026-12-18 11:33 IST)
 
@@ -114,7 +114,6 @@ safeguard passes: consent YES, a valid WhatsApp number, permission, not cancelle
 | Phase 36A prerequisite: Neon storage check | **Done 2026-12-18:** Free plan, 0.17 GB of 1 GB used; compute 40.32 of 100 CU-hrs |
 | Show Brave by name (store `Sec-CH-UA` brands; see `PHASE36_TODO.md` section 3) | Idea only: kept in docs, **not to be built now** (owner, 2026-12-18) |
 | Scrub a permanently deleted customer's old values from `CustomerActivity.metadata` / older Trash rows (found in 36D; 36D already hides them) | Owner decision |
-| Deploy Phase 36F (Active Users & sign-in sessions; built + tested locally 2026-12-31, `PHASE36_TODO.md` sections 18–19; migration adds the `Session` table + empty `User.devicesSignedOutAt`; nobody is signed out at release). Tests: 36F API 146/146, browser 43/43; 36A–36E, language toggle and Phase 32 WhatsApp regression all pass (C1 21/23 as before) | Owner approval (backup + restore check first) |
 | Fix 2 pre-existing 500-vs-400 issues (non-numeric order id; malformed JSON body) | Owner decision |
 | Commit + push the Resend-for-old-orders change | Owner GO |
 | Commit the local doc updates (`PHASE32_TODO.md`, this file) and the `ResendMessageDialog.tsx` lint fix | Owner GO |
@@ -261,3 +260,16 @@ There are no WhatsApp activation approvals pending: both types are ON, by the ow
   (details in `PHASE36_TODO.md` section 19). Local test databases from today dropped; no test servers left running.
 - Not bundled: the 2 pre-existing 500-vs-400 fixes, the purged-customer scrub, Brave naming.
 - **Next:** owner's decision on deploying 36F (fresh backup + restore check + migration rehearsal first).
+
+## Session handoff — 2026-12-31 ~15:10 IST (Phase 36F deployed + Production Verified)
+
+- Backup `pashuseva-full-2026-12-31_1410IST-prePhase36F.dump` (SHA256 `8de79973…b98754e6c366e`). Restore identical on all
+  29 tables; migration rehearsed on a copy (37 migrations, no drift, Session empty, User rows unchanged).
+- Commit `ff29330` pushed with doc commit `881e4f0`. Vercel ~14:12, Render ~14:13 IST (migration applied). Nobody was
+  signed out at release (`devicesSignedOutAt` set for nobody).
+- Read-only check: 37 migrations / 0 failed; WhatsApp ON/ON, 20 templates APPROVED; Order 666, Customer 594.
+- **Production Verified 15:06 IST:** owner confirmed System Information `ff29330`, "This device (you)", phone signed out
+  by Admin from Active Users, and "Signed out by Admin" in Security & Login; read-only evidence matches (session
+  reason `ADMIN` + SECURITY row at 15:06:37 IST).
+- **Next:** Employee Activity WhatsApp areas deployment (owner approved 2026-12-31; backup
+  `pashuseva-full-2026-12-31_1501IST-preWhatsAppAreas.dump` taken and restore-checked first).
