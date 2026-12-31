@@ -1,6 +1,6 @@
 # Phase 36 — Developer Control Center (Overview / Proposal)
 
-**Status: 36A Deployed + Production Verified 2026-12-18 (commit `463580a`; section 10). 36B Deployed + Production Verified 2026-12-18, commit `77b98da` (section 11). 36C Deployed + Production Verified 2026-12-18, commit `b7c5000` (section 12). 36D Deployed + Production Verified 2026-12-19, commit `e4e4f1b` (section 14). 36E Deployed + Production Verified 2026-12-31, commit `0f46814` (sections 16–17). 36F (Active Users & Sign-in Sessions) Deployed + Production Verified 2026-12-31, commit `ff29330` (sections 15, 18, 19).**
+**Status: 36A Deployed + Production Verified 2026-12-18 (commit `463580a`; section 10). 36B Deployed + Production Verified 2026-12-18, commit `77b98da` (section 11). 36C Deployed + Production Verified 2026-12-18, commit `b7c5000` (section 12). 36D Deployed + Production Verified 2026-12-19, commit `e4e4f1b` (section 14). 36E Deployed + Production Verified 2026-12-31, commit `0f46814` (sections 16–17). 36F (Active Users & Sign-in Sessions) Deployed + Production Verified 2026-12-31, commit `ff29330` (sections 15, 18, 19). Employee Activity WhatsApp areas Deployed + Production Verified 2026-12-31, commit `a36c057` (section 20).**
 Source: the owner's pasted "Developer Tab / Developer Control Center" proposal, checked against
 the code as it is at commit `28ceb9b`.
 
@@ -1434,3 +1434,67 @@ clean-up left open).
    Login shows "Signed out by Admin". Read-only evidence: the iPhone session signed in 15:05:21 IST was ended with reason
    `ADMIN` by the Admin at 15:06:37 IST, with a matching "Signed out by Admin" SECURITY row (15:06:37). Two earlier
    ordinary sign-outs (14:58, 14:59 IST) recorded as "Signed out".
+
+---
+
+## 20. Employee Activity: WhatsApp areas (deployed + production verified 2026-12-31, commit `a36c057`)
+
+**Status: Deployed 2026-12-31 ~15:09 IST, commit `a36c057`; Production Verified ~15:31 IST.** Owner's request:
+"Developer → employee activity, add a area whatsapp and add all the whatsapp notification to that, the whatsapp order
+confirmation and whatsapp dispatch notification in that".
+
+### Owner's decisions (2026-12-31)
+
+- Three WhatsApp areas instead of one, listed after Trash:
+  - **WhatsApp notifications** (`WHATSAPP_NOTIFICATIONS`): every order confirmation / dispatch notification step from
+    the order history (`OrderActivity` actions starting "WhatsApp "): queued, not sent, sent, delivered, read by the
+    customer, failed, status unknown, resent, marked as sent / failed by staff.
+  - **WhatsApp consent** (`WHATSAPP_CONSENT`): "WhatsApp consent recorded", "WhatsApp consent changed", "WhatsApp message
+    language changed" (`CustomerActivity`).
+  - **WhatsApp admin** (`WHATSAPP`, key unchanged): switches on / off and resends (`AuditLog`, no module).
+- The 428 one-time Phase 32 WhatsApp number backfill rows ("WhatsApp number set (one-time backfill, Phase 32)") **stay
+  under Customers** (a customer-details change; no message sent).
+- Automatic steps (sent / delivered / read, no person) are **credited to whoever triggered the message**: shown as
+  "Automatic (WhatsApp)" with "for <employee>"; the Person filter includes them.
+- "WhatsApp message resent" is **shown** as "WhatsApp message manually resent" (display only; the stored AuditLog text
+  and the WhatsApp code are unchanged).
+
+### What changed (5 files, read-only feature, no migration)
+
+- `backend/src/services/activity.service.ts`: area chosen per row in the UNION; `credit` column = `triggeredById` of the
+  latest `OutboundMessage` of the same order and type created at or before the step (index `OutboundMessage(orderId,
+  type)`); Person filter also matches `actor is null and credit = person`; rows carry `creditedToId` / `creditedToName`;
+  display wording map for the resend.
+- `backend/src/schemas/developer.schema.ts`: the two new area values.
+- `backend/src/services/activityExport.ts`: CSV area labels; Person column "Automatic (WhatsApp) for <name>".
+- `frontend/src/lib/developer.ts`, `frontend/src/components/developer/ActivityDetailsDialog.tsx`: area labels and order,
+  "Automatic (WhatsApp)" + "for <name>" in the table and the details pop-up.
+
+### Tests (local, copy of the 2026-12-31 14:10 backup, WhatsApp dry-run)
+
+- New API test 36/36 (areas and counts, manually-resent wording, crediting checked row by row against
+  `OutboundMessage`, CSV, access 403/401, nothing written). New browser test 17/17 (area list and order, automatic rows,
+  details pop-up, Person filter, consent, admin, Orders / Customers without WhatsApp rows, no page errors).
+- 36D regression 64/64 API (test-side update: expected per-area counts split for the new areas) and 30/30 browser.
+- Backend tsc + build, frontend build clean.
+
+### Deployment (2026-12-31)
+
+The owner approved commit + deploy on condition that the Phase 36F production check was completed first (done 15:06 IST,
+section 19).
+1. **Backup** 15:01 IST: `D:\pashuseva\backups\pashuseva-full-2026-12-31_1501IST-preWhatsAppAreas.dump`
+   (524,579 bytes, SHA256 `d44c2a807b69b7db175a04d70e6b9580426779809ae6b3a4b973374c89e226d2`, `.RESTORE.txt` alongside).
+   Production then: 37 migrations / 0 failed; switches ON/ON, not paused; 20 templates APPROVED; Order 666, Customer 594,
+   OutboundMessage 309, AuditLog 456, User 48, Session 4.
+2. **Restore check:** restored locally, 0 errors, 37 migrations; 29 of 30 tables identical (row count + content md5);
+   `Session` differed only by live `lastSeenAt` updates between dump and fingerprint.
+3. **Commits:** docs `f699409` (36F verified) and `a36c057` (the 5 files only; `PHASE30_TODO.md` not included), pushed
+   15:08 IST. Vercel serving the new `developer-*.js` chunk; Render restarted 15:09:58 IST (template refresh time).
+4. **Read-only production check** after deploy: 37 migrations / 0 failed; switches ON/ON (last changed 2026-12-18), not
+   paused; 20 templates APPROVED; no outbound message created by the deploy; table changes only from normal use and
+   delivery updates of messages already sent. Rows per area then: Orders 3,195; WhatsApp notifications 689 (380
+   automatic); WhatsApp consent 140; WhatsApp admin 6 (3 resends); Customers 1,234 including the 428 backfill rows.
+5. **Production Verified** 2026-12-31: the owner confirmed all seven checks (area list, notifications with "Automatic
+   (WhatsApp) for <name>", details pop-up, Person filter, consent and admin incl. "manually resent", Orders / Customers
+   without WhatsApp rows, CSV export). Read-only evidence of the export: Download History #459, 15:30:53 IST, "Downloaded
+   activity log (CSV)", 1,586 rows (filters: All areas, 2–31 Dec). The area-filtered export was tested locally.

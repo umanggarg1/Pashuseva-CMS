@@ -23,8 +23,8 @@ Deployed · Production Verified · Blocked.
 | Project | PashuSeva CRM (operated by Akash Enterprises, Kanina, Haryana) |
 | Hosting | Backend: Render `pashuseva-cms-1` (runs `prisma migrate deploy` on start). Frontend: Vercel. DB: Neon PostgreSQL 18 |
 | **First production deployment (PERMANENT)** | **22 August 2026** (IST). Evidence: git commits that day. `68c281c` 13:01 "harden for deployment", `c63fa4f` 14:33 Vercel config, `cdf5338` 15:09 "…referenced by the deployed app", `e95af48` 22:23 "…in production". The exact go-live time isn't recorded; the owner can confirm it. |
-| Latest change | 2026-12-31 ~14:11 IST: commit `ff29330` (Phase 36F, Active Users & sign-in sessions) pushed with the owner's approval, together with doc commit `881e4f0` |
-| Latest production deployment | **2026-12-31 ~14:12–14:13 IST: Phase 36F, commit `ff29330`, with migration `20261231120000_phase36f_sessions`** (Vercel ~14:12, Render ~14:13). **Production Verified 15:06 IST** (owner's 4 checks + read-only evidence). Before that: ~11:15 IST WhatsApp language toggle `b1fae0a`; ~10:37 IST Phase 36E `0f46814` |
+| Latest change | 2026-12-31 15:08 IST: commit `a36c057` (Employee Activity WhatsApp areas) pushed with the owner's approval, together with doc commit `f699409` (36F verified) |
+| Latest production deployment | **2026-12-31 ~15:09 IST: Employee Activity WhatsApp areas, commit `a36c057`, no migration** (Vercel; Render restarted 15:09:58). **Production Verified ~15:31 IST** (owner's 7 checks + Download History #459). Before that: ~14:13 IST Phase 36F `ff29330` (with migration; verified 15:06); ~11:15 IST WhatsApp language toggle `b1fae0a` |
 
 ## B. Current production state (read-only check 2026-12-18 11:33 IST)
 
@@ -273,3 +273,16 @@ There are no WhatsApp activation approvals pending: both types are ON, by the ow
   reason `ADMIN` + SECURITY row at 15:06:37 IST).
 - **Next:** Employee Activity WhatsApp areas deployment (owner approved 2026-12-31; backup
   `pashuseva-full-2026-12-31_1501IST-preWhatsAppAreas.dump` taken and restore-checked first).
+
+## Session handoff — 2026-12-31 ~15:35 IST (Employee Activity WhatsApp areas deployed + Production Verified)
+
+- Backup `pashuseva-full-2026-12-31_1501IST-preWhatsAppAreas.dump` (SHA256 `d44c2a80…c89e226d2`). Restore: 29 of 30 tables
+  identical; Session differed only by live `lastSeenAt` updates.
+- Commits `f699409` (docs, 36F verified) + `a36c057` (5 files) pushed 15:08 IST. Vercel live; Render restarted 15:09:58.
+  No migration.
+- Read-only check: 37 migrations / 0 failed; WhatsApp ON/ON, not paused, 20 templates APPROVED; no message sent by the deploy.
+- **Production Verified ~15:31 IST:** owner confirmed all seven checks; export evidence Download History #459 (1,586 rows).
+- Areas now: Orders · Customers (incl. the 428 backfill rows) · Products · Downloads · Sign-in & security · Trash ·
+  WhatsApp notifications · WhatsApp consent · WhatsApp admin · Other (details in `PHASE36_TODO.md` section 20).
+- This record is a local doc commit, to be pushed with the next approved push.
+- Still open (owner decisions): the 2 pre-existing 500-vs-400 fixes, the purged-customer scrub, Brave naming (idea only).
