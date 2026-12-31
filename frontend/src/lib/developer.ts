@@ -484,7 +484,17 @@ export function actorText(r: SecurityRow): { name: string; sub: string } {
 
 // ── Phase 36D: Employee Activity ────────────────────────────────────────────
 
-export type ActivityArea = 'ORDERS' | 'CUSTOMERS' | 'PRODUCTS' | 'DOWNLOADS' | 'SECURITY' | 'TRASH' | 'WHATSAPP' | 'OTHER';
+export type ActivityArea =
+  | 'ORDERS'
+  | 'CUSTOMERS'
+  | 'PRODUCTS'
+  | 'DOWNLOADS'
+  | 'SECURITY'
+  | 'TRASH'
+  | 'WHATSAPP_NOTIFICATIONS'
+  | 'WHATSAPP_CONSENT'
+  | 'WHATSAPP'
+  | 'OTHER';
 
 export const AREA_LABEL: Record<ActivityArea, string> = {
   ORDERS: 'Orders',
@@ -493,6 +503,9 @@ export const AREA_LABEL: Record<ActivityArea, string> = {
   DOWNLOADS: 'Downloads',
   SECURITY: 'Sign-in & security',
   TRASH: 'Trash',
+  // Owner, 2026-12-31: three WhatsApp areas, shown together in the filter.
+  WHATSAPP_NOTIFICATIONS: 'WhatsApp notifications',
+  WHATSAPP_CONSENT: 'WhatsApp consent',
   WHATSAPP: 'WhatsApp admin',
   OTHER: 'Other',
 };
@@ -516,6 +529,9 @@ export interface ActivityRow {
   // true: name/role stored when it happened (downloads, security); false: current.
   actorAtTheTime: boolean;
   actorDeleted: boolean;
+  // An automatic WhatsApp step (sent / delivered / read …): whose message it was.
+  creditedToId: number | null;
+  creditedToName: string | null;
   what: string;
   record: ActivityRecord | null;
   details: Record<string, unknown> | null;
@@ -605,6 +621,9 @@ export function activityActor(row: ActivityRow): { name: string; sub: string } {
   if (row.actorName) {
     const role = row.actorRole ? roleLabel(row.actorRole) : '';
     return { name: row.actorName, sub: role ? (row.actorAtTheTime ? role : `${role} (current)`) : '' };
+  }
+  if (row.area === 'WHATSAPP_NOTIFICATIONS') {
+    return { name: 'Automatic (WhatsApp)', sub: row.creditedToName ? `for ${row.creditedToName}` : '' };
   }
   return { name: row.area === 'SECURITY' ? 'Not signed in' : 'System', sub: '' };
 }

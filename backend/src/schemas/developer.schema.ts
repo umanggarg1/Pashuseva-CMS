@@ -62,7 +62,9 @@ export const activityQuerySchema = z.object({
   from: z.coerce.date().optional(),
   to: z.coerce.date().optional(),
   userId: z.coerce.number().int().positive().optional(),
-  area: z.enum(['all', 'ORDERS', 'CUSTOMERS', 'PRODUCTS', 'DOWNLOADS', 'SECURITY', 'TRASH', 'WHATSAPP', 'OTHER']).default('all'),
+  area: z
+    .enum(['all', 'ORDERS', 'CUSTOMERS', 'PRODUCTS', 'DOWNLOADS', 'SECURITY', 'TRASH', 'WHATSAPP_NOTIFICATIONS', 'WHATSAPP_CONSENT', 'WHATSAPP', 'OTHER'])
+    .default('all'),
   result: z.enum(['all', 'SUCCESS', 'FAILED', 'DENIED']).default('all'),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),

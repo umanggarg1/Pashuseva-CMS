@@ -11,6 +11,8 @@ const AREA_LABEL: Record<string, string> = {
   DOWNLOADS: 'Downloads',
   SECURITY: 'Sign-in & security',
   TRASH: 'Trash',
+  WHATSAPP_NOTIFICATIONS: 'WhatsApp notifications',
+  WHATSAPP_CONSENT: 'WhatsApp consent',
   WHATSAPP: 'WhatsApp admin',
   OTHER: 'Other',
 };
@@ -69,7 +71,12 @@ export function activityCsv(rows: ActivityRow[]): string {
   const lines = rows.map((r) =>
     [
       istText(new Date(r.createdAt)),
-      r.actorName ?? (r.area === 'SECURITY' ? 'Not signed in' : 'System'),
+      r.actorName ??
+        (r.area === 'SECURITY'
+          ? 'Not signed in'
+          : r.area === 'WHATSAPP_NOTIFICATIONS'
+            ? `Automatic (WhatsApp)${r.creditedToName ? ` for ${r.creditedToName}` : ''}`
+            : 'System'),
       roleText(r.actorRole),
       r.actorRole ? (r.actorAtTheTime ? 'At the time' : 'Current') : '',
       AREA_LABEL[r.area] ?? r.area,

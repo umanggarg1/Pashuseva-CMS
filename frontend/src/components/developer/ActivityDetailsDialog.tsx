@@ -1,5 +1,5 @@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { AREA_LABEL, type ActivityRow, activityDetailItems, formatIst, roleLabel } from '@/lib/developer';
+import { AREA_LABEL, type ActivityRow, activityActor, activityDetailItems, formatIst, roleLabel } from '@/lib/developer';
 import ResultBadge from './ResultBadge';
 import ActivityRecordLink from './ActivityRecordLink';
 
@@ -44,7 +44,10 @@ export default function ActivityDetailsDialog({
                     {row.actorDeleted && <span className="block text-xs text-muted-foreground">Deleted account</span>}
                   </>
                 ) : (
-                  <span className="text-muted-foreground">{row.area === 'SECURITY' ? 'Not signed in' : 'System'}</span>
+                  <span className="text-muted-foreground">
+                    {activityActor(row).name}
+                    {activityActor(row).sub && <span className="block text-xs">{activityActor(row).sub}</span>}
+                  </span>
                 )
               }
             />

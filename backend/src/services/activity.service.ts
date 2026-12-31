@@ -2,6 +2,7 @@ import prisma from '../lib/prisma';
 import { Prisma } from '../generated/prisma/client';
 import { describeUserAgent } from './developer.service';
 import type { ActivityQuery } from '../schemas/developer.schema';
+import { CONSENT_CHANGED_ACTIVITY, CONSENT_RECORDED_ACTIVITY, LANGUAGE_CHANGED_ACTIVITY } from '../utils/whatsappConsent';
 
 // Phase 36D (PHASE36_TODO.md section 13): Employee Activity. Read-only: one
 // timeline merged from records that already exist. Nothing here writes a row
@@ -12,13 +13,32 @@ import type { ActivityQuery } from '../schemas/developer.schema';
 // moves), DeliveryTracking ("Delivery status changed"), Payment ("Payment
 // added / reversed"), notes ("Note added").
 
-export type ActivityArea = 'ORDERS' | 'CUSTOMERS' | 'PRODUCTS' | 'DOWNLOADS' | 'SECURITY' | 'TRASH' | 'WHATSAPP' | 'OTHER';
+// WhatsApp (owner, 2026-12-31): three areas.
+// - WHATSAPP_NOTIFICATIONS: every order confirmation / dispatch notification step from
+//   the order's history (queued, not sent, sent, delivered, read, failed, resent, …);
+// - WHATSAPP_CONSENT: consent recorded / changed and message language changed;
+// - WHATSAPP (label "WhatsApp admin", key unchanged): the Admin's switches and resends.
+// The one-time Phase 32 WhatsApp number backfill rows stay under Customers.
+export type ActivityArea =
+  | 'ORDERS'
+  | 'CUSTOMERS'
+  | 'PRODUCTS'
+  | 'DOWNLOADS'
+  | 'SECURITY'
+  | 'TRASH'
+  | 'WHATSAPP_NOTIFICATIONS'
+  | 'WHATSAPP_CONSENT'
+  | 'WHATSAPP'
+  | 'OTHER';
 
 interface RawRow {
   area: ActivityArea;
   id: number;
   at: Date;
   actor: number | null;
+  // WhatsApp notification steps that came from WhatsApp itself (sent / delivered /
+  // read …) have no person; credited to whoever triggered that message.
+  credit: number | null;
   target: number | null;
   what: string;
   rtype: 'order' | 'customer' | 'product' | null;
@@ -35,17 +55,30 @@ interface RawRow {
 
 // Every source in one shape. AuditLog rows get their area from the module
 // (36A–36C) or, for older rows, from the action text.
+// Credit for an automatic WhatsApp step: the latest message of the same kind for that
+// order created at or before the step (index OutboundMessage(orderId, type)).
 const UNION = Prisma.sql`
-  select 'ORDERS'::text area, a.id, a."createdAt" at, a."createdById" actor, null::int target, a.action what,
+  select case when a.action like 'WhatsApp %' then 'WHATSAPP_NOTIFICATIONS' else 'ORDERS' end::text area,
+         a.id, a."createdAt" at, a."createdById" actor,
+         case when a."createdById" is null and a.action like 'WhatsApp %' then (
+           select m."triggeredById" from "OutboundMessage" m
+            where m."orderId" = a."orderId"
+              and m.type::text = case when a.action like 'WhatsApp order confirmation%' then 'ORDER_CONFIRMATION'
+                                      when a.action like 'WhatsApp dispatch notification%' then 'ORDER_DISPATCHED' end
+              and m."createdAt" <= a."createdAt"
+            order by m."createdAt" desc, m.id desc limit 1)
+         end credit,
+         null::int target, a.action what,
          'order'::text rtype, a."orderId" rid, null::jsonb meta, a."oldValue" old_value, a."newValue" new_value,
          null::text result, null::text actor_name, null::text actor_role, null::text ip, null::text ua
     from "OrderActivity" a
   union all
-  select 'CUSTOMERS', c.id, c."createdAt", c."createdById", null, c.activity, 'customer', c."customerId", c.metadata::jsonb,
+  select case when c.activity in (${CONSENT_RECORDED_ACTIVITY}, ${CONSENT_CHANGED_ACTIVITY}, ${LANGUAGE_CHANGED_ACTIVITY}) then 'WHATSAPP_CONSENT' else 'CUSTOMERS' end,
+         c.id, c."createdAt", c."createdById", null, null, c.activity, 'customer', c."customerId", c.metadata::jsonb,
          null, null, null, null, null, null, null
     from "CustomerActivity" c
   union all
-  select 'PRODUCTS', p.id, p."createdAt", p."createdById", null, p.activity, 'product', p."productId", p.metadata::jsonb,
+  select 'PRODUCTS', p.id, p."createdAt", p."createdById", null, null, p.activity, 'product', p."productId", p.metadata::jsonb,
          null, null, null, null, null, null, null
     from "ProductActivity" p
   union all
@@ -56,7 +89,7 @@ const UNION = Prisma.sql`
            when l.module is null and l.action like 'WhatsApp %' then 'WHATSAPP'
            else 'OTHER'
          end,
-         l.id, l."createdAt", l."userId", l."targetUserId", l.action, null, null, l.meta::jsonb,
+         l.id, l."createdAt", l."userId", null, l."targetUserId", l.action, null, null, l.meta::jsonb,
          null, null, l.result, l."actorName", l."actorRole", l.ip, l."userAgent"
     from "AuditLog" l`;
 
@@ -68,7 +101,8 @@ function whereSql(q: Omit<ActivityQuery, 'page' | 'pageSize'>) {
     // What this person did; plus sign-in attempts on their own account, made
     // while nobody was signed in (36C rows with only the account).
     parts.push(
-      Prisma.sql`(u.actor = ${q.userId} or (u.area = 'SECURITY' and u.actor is null and u.target = ${q.userId}))`
+      // WhatsApp: also the automatic steps of messages this person triggered.
+      Prisma.sql`(u.actor = ${q.userId} or (u.area = 'SECURITY' and u.actor is null and u.target = ${q.userId}) or (u.actor is null and u.credit = ${q.userId}))`
     );
   }
   if (q.area !== 'all') parts.push(Prisma.sql`u.area = ${q.area}`);
@@ -93,13 +127,19 @@ function recordOf(r: RawRow): { type: 'order' | 'customer' | 'product' | 'employ
   return null;
 }
 
+// Display wording only (owner, 2026-12-31): the stored AuditLog text is unchanged,
+// so the WhatsApp code and existing rows are untouched.
+const WHAT_DISPLAY: Record<string, string> = {
+  'WhatsApp message resent': 'WhatsApp message manually resent',
+};
+
 // Rows whose own details could hold personal data of a permanently deleted
 // customer (old phone numbers, names, addresses): the details are not shown.
 const PERSONAL_META_KEYS = ['customerName', 'name', 'productName'];
 
 async function enrich(rows: RawRow[]) {
   const ids = (t: string) => [...new Set(rows.map(recordOf).filter((x) => x?.type === t).map((x) => x!.id))];
-  const actorIds = [...new Set(rows.flatMap((r) => [r.actor]).filter((x): x is number => x !== null))];
+  const actorIds = [...new Set(rows.flatMap((r) => [r.actor, r.credit]).filter((x): x is number => x !== null))];
   const [orders, customers, products, users] = await Promise.all([
     ids('order').length
       ? prisma.order.findMany({ where: { id: { in: ids('order') } }, select: { id: true, orderNumber: true, deletedAt: true, purgedAt: true } })
@@ -156,6 +196,7 @@ async function enrich(rows: RawRow[]) {
     }
 
     const actor = r.actor ? U.get(r.actor) : undefined;
+    const credited = !r.actor && r.credit ? U.get(r.credit) : undefined;
     // AuditLog rows from 36A on stored the name and role at the time; the
     // other sources did not, so the current ones are shown and marked as such.
     const atTheTime = !!r.actor_role;
@@ -184,7 +225,10 @@ async function enrich(rows: RawRow[]) {
       actorRole: r.actor_role ?? actor?.role ?? null,
       actorAtTheTime: atTheTime,
       actorDeleted: !!actor?.deletedAt,
-      what: r.what,
+      // An automatic WhatsApp step: whose message it was.
+      creditedToId: credited ? credited.id : null,
+      creditedToName: credited ? (credited.name ?? credited.email) : null,
+      what: (r.area === 'WHATSAPP' && WHAT_DISPLAY[r.what]) || r.what,
       record,
       details: Object.keys(details).length ? details : null,
       detailsHidden: personalHidden,
