@@ -89,6 +89,7 @@ safeguard passes: consent YES, a valid WhatsApp number, permission, not cancelle
 | 36B | Reports CSV + parcel summary PDF download history | **Production Verified** 2026-12-18 16:30 IST: owner's real downloads recorded. Parcel summary #348 (ORD-2026-000592); Sales CSV #350 (51 rows, ₹65,150), Customers #351 (5 rows), Payments #352 (3 rows, ₹3,100); all This Month, Admin, scope All, IP present, one record each. WhatsApp unchanged (153 msgs, switches ON) | `77b98da` |
 | 36C | Login & Security History (sign-ins ok/failed/denied, passwords, account / role / permission / team changes) in Developer → Security & Login | **Production Verified** 2026-12-18 17:32 IST: the owner's sign-in (row #353, Admin, IP 122.176.71.131) shown in Security & Login. No password text in any row. WhatsApp ON/ON, 153 msgs. Deployed 17:26–17:28, no migration | `b7c5000` |
 | 36D | Employee Activity timeline (Developer tab, CSV export ≤ 10,000 rows recorded in Download History, View activity link on Employees) | **Production Verified** 2026-12-19 11:00 IST: owner's activity export = Download History #356 (4,732 rows, 814 KB, Admin, IP 122.176.71.131, all filters). Deployed 10:31–10:34, no migration. WhatsApp ON/ON, 155 msgs | `e4e4f1b` |
+| 36E | Developer → System Information + Database & Storage (read-only); WhatsApp Messaging page moved to Developer → WhatsApp (still `message:manage`; old /settings/messaging link redirects); Settings sidebar group removed; Trash detail fix; daily 2-year clean-up of download/security logs | **Deployed** 2026-12-31 ~10:37 IST, after backup prePhase36E. Migration `20261220120000_phase36e_audit_target_user_index` applied (36 migrations, 0 failed): index added, exactly the 80 Trash rows got `targetUserId` (= meta.userId), result identical to the local rehearsal. All other tables unchanged; WhatsApp ON/ON, 300 msgs, 20 templates APPROVED. Waiting for the owner's check of the 3 new tabs | `0f46814` |
 
 `PHASE30_TODO.md` exists locally (untracked). It's left untouched on the owner's instruction.
 
@@ -112,9 +113,8 @@ safeguard passes: consent YES, a valid WhatsApp number, permission, not cancelle
 | Phase 36A prerequisite: Neon storage check | **Done 2026-12-18:** Free plan, 0.17 GB of 1 GB used; compute 40.32 of 100 CU-hrs |
 | Show Brave by name (store `Sec-CH-UA` brands; see `PHASE36_TODO.md` section 3) | Idea only: kept in docs, **not to be built now** (owner, 2026-12-18) |
 | Scrub a permanently deleted customer's old values from `CustomerActivity.metadata` / older Trash rows (found in 36D; 36D already hides them) | Owner decision |
-| Deploy Phase 36E (built + tested locally 2026-12-19, `PHASE36_TODO.md` section 17; includes a small migration: index + fill 80 empty `targetUserId` fields) | Owner approval (backup + restore check first) |
 | Deploy the WhatsApp language toggle (built + tested locally 2026-12-24; separate from 36E). Changes: `[ हिंदी \| English ]` toggle replaces the dropdown in Add/Edit Customer (new customers start on हिंदी; existing customers keep their saved language); Create Order gets the same toggle under WhatsApp consent (starts on the saved language; a change is saved with the order in the same transaction and recorded in customer history; the confirmation uses it). No migration; WhatsApp sending code untouched. Tests: new API 36/36, browser 30/30; Phase 32 D1 56/56 (2 checks updated for the toggle and the Hindi default), D2 19/19, D3 35/35, OC API 28/28 and browser 19/19, C2/C3 OFF+ON 14/14, 22/22, plus workflows 17/17 twice; 36A–36E regression all pass. The old C1 test fails 2 checks that send no consent choice, which the API has rejected since Phase 32 D1 (not this change) | Owner approval |
-| Build Phase 36F (Active Users; plan + decisions in `PHASE36_TODO.md` section 15) | Owner approval, after 36E |
+| Build Phase 36F (Active Users; plan + decisions in `PHASE36_TODO.md` section 15) | Owner approval (36E is deployed) |
 | Fix 2 pre-existing 500-vs-400 issues (non-numeric order id; malformed JSON body) | Owner decision |
 | Commit + push the Resend-for-old-orders change | Owner GO |
 | Commit the local doc updates (`PHASE32_TODO.md`, this file) and the `ResendMessageDialog.tsx` lint fix | Owner GO |
@@ -127,7 +127,7 @@ There are no WhatsApp activation approvals pending: both types are ON, by the ow
 
 | Item | Value |
 |---|---|
-| Latest backup | 2026-12-19 10:30 IST, before Phase 36D: `D:\pashuseva\backups\pashuseva-full-2026-12-19_1030IST-prePhase36D.dump` (SHA256 `c8f379bc…3c1157b2`, `.RESTORE.txt` alongside; restore identical to production). Before that: 2026-12-18 17:24 prePhase36C, 16:06 prePhase36B, 15:12 prePhase36A |
+| Latest backup | 2026-12-31 10:29 IST, before Phase 36E: `D:\pashuseva\backups\pashuseva-full-2026-12-31_1029IST-prePhase36E.dump` (SHA256 `69dfbadf…c3a5cc6`, `.RESTORE.txt` alongside; restore identical to production on all 29 tables). Before that: 2026-12-19 10:30 prePhase36D, 2026-12-18 17:24 prePhase36C, 16:06 prePhase36B, 15:12 prePhase36A |
 | Restore test | Passed 2026-12-18 ~16:08 IST: every table count + content check identical to production (35 migrations, Order 593, AuditLog 345, OutboundMessage 153) |
 | Restore note | Filter out Neon `pg_attver` lines (see the `.RESTORE.txt`) |
 | Rollback, Phase 35 | Additive nullable columns: code can be reverted without dropping them |
@@ -136,6 +136,7 @@ There are no WhatsApp activation approvals pending: both types are ON, by the ow
 | Rollback, Phase 36B | Code only (no migration): revert the commit |
 | Rollback, Phase 36C | Code only (no migration): revert the commit. Its SECURITY rows can stay (they are only read by Developer) |
 | Rollback, Phase 36D | Code only (no migration, read-only feature): revert the commit. Activity-log export rows in Download History can stay |
+| Rollback, Phase 36E | Revert the commit. The new index and the 80 filled `targetUserId` values are additive and can stay (old code ignores them) |
 
 ## Session handoff — 2026-12-18 ~12:20 IST
 
@@ -227,3 +228,14 @@ There are no WhatsApp activation approvals pending: both types are ON, by the ow
 - Read-only check 10:35 IST: nothing changed. WhatsApp switches ON/ON, outbound 155.
 - **Production Verified 11:00 IST:** owner's activity export recorded as Download History #356 (4,732 rows). 36E not approved. Not deployed, on purpose: the purged-customer metadata scrub and the 2 pre-existing 500-vs-400 fixes.
 
+## Session handoff — 2026-12-31 ~10:45 IST (Phase 36E deployed)
+
+- Backup `pashuseva-full-2026-12-31_1029IST-prePhase36E.dump` (SHA256 `69dfbadf…c3a5cc6`). Restore identical on all 29 tables
+  (row counts + content). The migration was rehearsed on a copy of it: only the 80 Trash `targetUserId` values changed; no drift.
+- Commit `0f46814` pushed with the 2 pending doc commits. Vercel live ~10:36, Render ~10:37 (migration applied).
+- Read-only production check: 36 migrations / 0 failed; index present; 80/80 Trash rows filled; AuditLog content matches
+  the rehearsal exactly; all other tables unchanged except the usual template-status refresh time at Render start
+  (20 templates still APPROVED); WhatsApp ON/ON; Order 666, Customer 594, OutboundMessage 300.
+- Not deployed, on purpose: the WhatsApp language toggle (still in the working tree, uncommitted; separate approval), 36F,
+  the 2 pre-existing 500-vs-400 fixes, the purged-customer scrub, Brave naming.
+- **Next:** the owner opens Developer → System Information, Database & Storage and WhatsApp to confirm.

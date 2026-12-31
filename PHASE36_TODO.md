@@ -1,6 +1,6 @@
 # Phase 36 — Developer Control Center (Overview / Proposal)
 
-**Status: 36A Deployed + Production Verified 2026-12-18 (commit `463580a`; section 10). 36B Deployed + Production Verified 2026-12-18, commit `77b98da` (section 11). 36C Deployed + Production Verified 2026-12-18, commit `b7c5000` (section 12). 36D Deployed + Production Verified 2026-12-19, commit `e4e4f1b` (section 14). 36E built and tested locally 2026-12-19 (sections 16–17), not committed or deployed; waiting for deploy approval. 36F (Active Users & Sign-in Sessions) plan reviewed, decisions recorded, building not approved; comes after 36E (section 15).**
+**Status: 36A Deployed + Production Verified 2026-12-18 (commit `463580a`; section 10). 36B Deployed + Production Verified 2026-12-18, commit `77b98da` (section 11). 36C Deployed + Production Verified 2026-12-18, commit `b7c5000` (section 12). 36D Deployed + Production Verified 2026-12-19, commit `e4e4f1b` (section 14). 36E Deployed 2026-12-31, commit `0f46814` (sections 16–17), waiting for the owner's check in the app. 36F (Active Users & Sign-in Sessions) plan reviewed, decisions recorded, building not approved; comes after 36E (section 15).**
 Source: the owner's pasted "Developer Tab / Developer Control Center" proposal, checked against
 the code as it is at commit `28ceb9b`.
 
@@ -880,7 +880,7 @@ Checked in the code 2026-12-19:
 
 ## 16. Phase 36E: WhatsApp page move, System & Database information, Trash detail fix, log clean-up (plan, for the owner's review, 2026-12-19)
 
-**Status: Approved for building 2026-12-19 with all 4 recommendations; built and tested locally (section 17). Not deployed.**
+**Status: Approved for building 2026-12-19 with all 4 recommendations; built and tested locally (section 17). Deployed 2026-12-31, commit `0f46814`.**
 Scope from section 8: move the whole WhatsApp Messaging page into Developer, add System Information and
 Database & Storage Information, fix `findAuditAbout`, and add the retention clean-up.
 
@@ -1051,9 +1051,9 @@ Database & Storage Information, fix `findAuditAbout`, and add the retention clea
 
 ---
 
-## 17. Phase 36E: completion record (2026-12-19, built and tested locally; NOT committed, pushed or deployed)
+## 17. Phase 36E: completion record (built and tested locally 2026-12-19; deployed 2026-12-31)
 
-**Status: Built and tested locally 2026-12-19. Waiting for the owner's separate approval to deploy.** The owner
+**Status: Built and tested locally 2026-12-19. Deployed 2026-12-31 ~10:37 IST, commit `0f46814` (see "Deployment" at the end of this section).** The owner
 approved building with all 4 recommendations (section 16):
 1. WhatsApp access stays `message:manage`.
 2. Fill `targetUserId` on the 80 old Trash rows.
@@ -1168,3 +1168,23 @@ Checks: tsc (both sides), vite build and eslint on all changed files are clean. 
   - read-only check of the 80 rows, the index and that WhatsApp is unchanged;
   - the owner opens Developer → WhatsApp Messaging, System Information and Database & Storage.
 - The System Information commits should show real values on Vercel/Render. Locally they show "Unknown".
+
+### Deployment (2026-12-31)
+
+The owner approved: "Yes, start Phase 36E deployment with fresh backup first".
+1. **Backup** 10:29 IST: `D:\pashuseva\backups\pashuseva-full-2026-12-31_1029IST-prePhase36E.dump`
+   (512,832 bytes, SHA256 `69dfbadf6bfcb096f3f088b9cd90091d772ce8db353b506cb364a8f80c3a5cc6`, `.RESTORE.txt` alongside).
+   Production then: 35 migrations; 80 Trash rows with `meta.userId`, all with empty `targetUserId`; Order 666, Customer 594,
+   OutboundMessage 300, AuditLog 453; switches ON/ON.
+2. **Restore check:** restored locally, 0 errors; all 29 tables identical to production (row count + content md5).
+3. **Migration rehearsal** on a copy: 36 migrations, index present, 80/80 rows filled (15 → 95 rows with `targetUserId`),
+   every other AuditLog column and every other table unchanged, `migrate diff` = no drift.
+4. **Build check** with the language-toggle files set aside: backend tsc, frontend tsc, vite build all clean.
+5. **Commit** `0f46814` (36E files + docs only; language toggle and `PHASE30_TODO.md` not included), pushed with doc commits
+   `515cfb9`, `72d76f8`. Vercel live ~10:36 IST, Render ~10:37 IST.
+6. **Read-only production check** after deploy: 36 migrations / 0 failed, last = `20261220120000_phase36e_audit_target_user_index`;
+   index `AuditLog_targetUserId_idx` present; 80/80 Trash rows have `targetUserId` = `meta.userId`; AuditLog content equals
+   the local rehearsal result exactly; the other 27 tables unchanged; `MessageTemplateStatus` only got a new `checkedAt`
+   (template refresh at Render start, 10:37 IST; all 20 still APPROVED); switches ON/ON.
+7. **Waiting for:** the owner to open Developer → System Information (should show commit `0f46814` for backend and
+   frontend), Database & Storage, and WhatsApp.
